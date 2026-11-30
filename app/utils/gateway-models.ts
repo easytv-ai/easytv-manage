@@ -60,6 +60,7 @@ export function toGatewayModel(item: any): GatewayModel {
     priceYuan: Number(item?.price_yuan) || 0,
     estimate: String(item?.estimate || ''),
     resolutions: String(item?.resolutions || ''),
+    priceFactors: String(item?.price_factors || ''),
     existing: Boolean(item?.existing),
   }
 }
@@ -82,6 +83,7 @@ export function toGatewayImportItem(m: GatewayModel) {
     points_per_unit: m.suggestPoints,
     member_points_per_unit: 0,
     resolutions: m.resolutions,
+    price_factors: m.priceFactors,
   }
 }
 
