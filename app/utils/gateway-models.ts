@@ -15,6 +15,8 @@ export type GatewayModel = {
   estimate: string
   /** 视频模型支持的分辨率（逗号分隔），后端从网关分辨率倍率表推出 */
   resolutions: string
+  /** 相对基准档的分辨率 / 参考视频倍率（JSON） */
+  priceFactors: string
   existing: boolean
 }
 
