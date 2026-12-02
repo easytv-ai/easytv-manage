@@ -212,6 +212,7 @@ const confirmOpen = ref(false)
 const confirmAction = ref<'status' | 'delete' | 'clearLabels'>('status')
 const confirmItem = ref<PriceRow | null>(null)
 const confirming = ref(false)
+const autoLabeling = ref(false)
 const importOpen = ref(false)
 const browseOpen = ref(false)
 const browseKeyword = ref('')
@@ -712,6 +713,27 @@ async function confirm() {
   }
 }
 
+/** 一键补全：只处理 label 为空的模型，按模型标识生成 Qwen Image 2.0 Pro 这类可读名 */
+async function autoFillLabels() {
+  if (autoLabeling.value)
+    return
+  autoLabeling.value = true
+  try {
+    const raw = await adminModelPriceApi.autoLabels() as { success?: boolean, message?: string, data?: { filled?: number } }
+    if (!isOk(raw)) {
+      notify(raw?.message ?? t('common.opFail'), 'error')
+      return
+    }
+    const filled = Number(raw?.data?.filled) || 0
+    notify(filled > 0 ? t('modelPrice.autoLabelsOk', { n: filled }) : t('modelPrice.autoLabelsNone'), filled > 0 ? 'success' : 'info')
+    if (filled > 0)
+      await fetchAll(`a-${Date.now()}`)
+  }
+  finally {
+    autoLabeling.value = false
+  }
+}
+
 async function pullGateway(manual = false) {
   const result = await pullGatewayModels()
   if (!result)
@@ -798,8 +820,21 @@ async function confirmImport() {
           type="button"
           color="neutral"
           variant="outline"
+          icon="i-lucide-wand-2"
+          :loading="autoLabeling"
+          :disabled="autoLabeling || confirming || fetching || importing"
+          :title="t('modelPrice.autoLabelsHelp')"
+          @click="autoFillLabels"
+        >
+          {{ autoLabeling ? t('modelPrice.autoLabeling') : t('modelPrice.autoLabels') }}
+        </UButton>
+        <UButton
+          v-if="isSuperAdmin"
+          type="button"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-eraser"
-          :disabled="confirming || fetching || importing"
+          :disabled="autoLabeling || confirming || fetching || importing"
           :title="t('modelPrice.clearLabelsHelp')"
           @click="requestClearLabels"
         >

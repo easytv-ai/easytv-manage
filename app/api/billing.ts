@@ -181,6 +181,10 @@ export const adminModelPriceApi = {
   clearLabels() {
     return http.post('/admin/model-price/clear-labels', {})
   },
+  /** POST /admin/model-price/auto-labels：只给空展示名补上由模型标识生成的可读名 */
+  autoLabels() {
+    return http.post('/admin/model-price/auto-labels', {})
+  },
   /** GET /admin/model-price/health?days=7：按模型看近 N 天成功率与失败原因（API.md 37） */
   health(days = 7) {
     return http.get('/admin/model-price/health', { days })

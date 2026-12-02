@@ -75,7 +75,7 @@ export function parseGatewayModels(raw: any): GatewayModel[] | null {
 
 /**
  * 导入条目（POST /admin/gateway/models/import）：积分用网关建议值，会员价不单独设。
- * 不带 label：网关只有 description，写进展示名会把运营手填的自定义名顶掉。
+ * 不带 label：展示名由后端按模型标识自动生成，避免网关 description 覆盖运营手填的名字。
  */
 export function toGatewayImportItem(m: GatewayModel) {
   return {
