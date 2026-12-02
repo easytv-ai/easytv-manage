@@ -95,6 +95,8 @@ type PriceRow = {
   imageInput: string
   /** 媒体能力标签（API.md 23），逗号分隔；空串=按模型名推断 */
   abilities: string
+  /** 参数分档倍率表（列表接口原样下发）；null=无分档 */
+  priceFactors: Record<string, any> | null
 }
 
 const TYPE_LABEL = computed<Record<string, string>>(() => ({
@@ -214,6 +216,8 @@ const confirmItem = ref<PriceRow | null>(null)
 const confirming = ref(false)
 const autoLabeling = ref(false)
 const importOpen = ref(false)
+// 导入时按网关新规则重算已有模型价格（覆盖手填单价），默认关
+const reprice = ref(false)
 const browseOpen = ref(false)
 const browseKeyword = ref('')
 const browseType = ref('__all__')
@@ -336,6 +340,7 @@ function requestImport() {
     openBrowse()
     return
   }
+  reprice.value = false
   importOpen.value = true
 }
 
@@ -376,6 +381,7 @@ function toRow(item: any, availableSet: Set<string>): PriceRow {
     promoStartsAt: Number(item.promo_starts_at) || 0,
     promoEndsAt: Number(item.promo_ends_at) || 0,
     promoActive: Boolean(item.promo_active),
+    priceFactors: item.price_factors && typeof item.price_factors === 'object' ? item.price_factors : null,
   }
 }
 
@@ -445,7 +451,9 @@ const fetchAll = useClientListFetch(async () => {
 })
 
 /** 网关余额（API.md 38）：网关没接或不支持账单接口时为 null，卡片不显示 */
-const balance = ref<{ remain_usd: number, used_usd: number, unlimited: boolean, source: string, threshold_usd: number, low: boolean } | null>(null)
+const balance = ref<{ remain_usd: number, used_usd: number, used_known: boolean, unlimited: boolean, source: string, threshold_usd: number, low: boolean } | null>(null)
+/** used_known=false 时累计用量不可信，显示 — 而不是 0.00 */
+const balanceUsedText = computed(() => balance.value?.used_known === false ? '—' : (balance.value?.used_usd ?? 0).toFixed(2))
 async function loadBalance() {
   try {
     const raw: any = await adminGatewayApi.balance()
@@ -562,6 +570,60 @@ function applySuggest() {
   if (formSuggestPoints.value == null)
     return
   form.pointsPerUnit = String(formSuggestPoints.value)
+}
+
+/** 表单当前模型在网关清单里的条目；手动输入的模型名可能没有 */
+const formGatewayModel = computed(() => {
+  const model = form.model.trim()
+  return model ? gatewayModels.value.find(item => item.model === model) ?? null : null
+})
+
+/** 解析参数分档倍率表；空串 / null / 非法 JSON 都按无分档处理 */
+function parseFactors(raw: unknown): Record<string, any> | null {
+  if (raw && typeof raw === 'object')
+    return raw as Record<string, any>
+  if (typeof raw !== 'string' || !raw.trim())
+    return null
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  }
+  catch {
+    return null
+  }
+}
+
+/** 只读「参数分档」数据源：编辑取定价行的倍率表，新建取网关拉取结果 */
+const formFactors = computed(() => {
+  const factors = editing.value ? editing.value.priceFactors : parseFactors(formGatewayModel.value?.priceFactors)
+  if (!factors)
+    return null
+  return {
+    resolution: factorEntries(factors.resolution),
+    videoInput: factorEntries(factors.video_input),
+    videoInputRatio: Number(factors.video_input_ratio) || 0,
+    videoInputAddSeconds: Number(factors.video_input_add_seconds) || 0,
+    videoInputBillSeconds: Boolean(factors.video_input_bill_seconds),
+    referenceImageRatio: Number(factors.reference_image_ratio) || 0,
+    referenceImageAddSeconds: Number(factors.reference_image_add_seconds) || 0,
+    audioOutputRatio: Number(factors.audio_output_ratio) || 0,
+    imageInputRatio: Number(factors.image_input_ratio) || 0,
+    imageOutputTier: factorEntries(factors.image_output_tier),
+  }
+})
+
+/** 倍率表按键排序成行；档位键（480P / 1K）按数字大小排 */
+function factorEntries(raw: unknown): { key: string, value: number }[] {
+  if (!raw || typeof raw !== 'object')
+    return []
+  return Object.entries(raw as Record<string, unknown>)
+    .map(([key, value]) => ({ key, value: Number(value) || 0 }))
+    .sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }))
+}
+
+/** 倍率展示：整数不带小数，小数最多两位 */
+function fmtFactor(value: number) {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100)
 }
 
 function openEdit(item: PriceRow) {
@@ -755,7 +817,7 @@ async function confirmImport() {
     notify(t('modelPrice.importNeedSelect'), 'error')
     return
   }
-  const result = await importGatewayModels(items)
+  const result = await importGatewayModels(items, reprice.value)
   if (!result)
     return
   if (!result.ok) {
@@ -883,12 +945,12 @@ async function confirmImport() {
       />
       <div class="min-w-0">
         <p class="text-sm" :class="balance.low ? 'font-medium text-red-950 dark:text-red-100' : 'text-zinc-700 dark:text-zinc-200'">
-          <template v-if="balance.unlimited">{{ t('modelPrice.balanceUnlimited', { used: balance.used_usd.toFixed(2) }) }}</template>
+          <template v-if="balance.unlimited">{{ t('modelPrice.balanceUnlimited', { used: balanceUsedText }) }}</template>
           <template v-else>{{ balance.low ? t('modelPrice.balanceLow', { remain: balance.remain_usd.toFixed(2) }) : t('modelPrice.balanceTitle', { remain: balance.remain_usd.toFixed(2) }) }}</template>
         </p>
         <p class="mt-1 text-xs" :class="balance.low ? 'text-red-800/80 dark:text-red-200/70' : 'text-zinc-500 dark:text-zinc-400'">
           <template v-if="balance.unlimited">{{ t('modelPrice.balanceUnlimitedHint') }}</template>
-          <template v-else>{{ t('modelPrice.balanceHint', { used: balance.used_usd.toFixed(2), threshold: balance.threshold_usd }) }}</template>
+          <template v-else>{{ t('modelPrice.balanceHint', { used: balanceUsedText, threshold: balance.threshold_usd }) }}</template>
         </p>
       </div>
     </div>
@@ -1241,6 +1303,80 @@ async function confirmImport() {
           <UFormField :label="t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
             <UInput v-model="form.memberPointsPerUnit" type="number" min="0" step="1" class="w-full" />
           </UFormField>
+          <div v-if="formFactors || formGatewayModel?.warning || formGatewayModel?.billingExpr" class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
+            <p class="mb-1 text-sm font-medium text-zinc-900 dark:text-white">{{ t('modelPrice.factorsTitle') }}</p>
+            <p class="mb-3 text-xs text-zinc-500">{{ t('modelPrice.factorsHint') }}</p>
+            <div
+              v-if="formGatewayModel?.warning"
+              class="mb-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100"
+            >
+              <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
+              <span>{{ formGatewayModel.warning }}</span>
+            </div>
+            <div v-if="formFactors" class="space-y-3">
+              <div v-if="formFactors.resolution.length">
+                <p class="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorResolution') }}</p>
+                <table class="w-full text-xs">
+                  <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    <tr v-for="entry in formFactors.resolution" :key="entry.key">
+                      <td class="py-1 pr-3 font-mono">{{ entry.key }}</td>
+                      <td class="py-1 text-right tabular-nums">×{{ fmtFactor(entry.value) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-if="formFactors.imageOutputTier.length">
+                <p class="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorImageTier') }}</p>
+                <table class="w-full text-xs">
+                  <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    <tr v-for="entry in formFactors.imageOutputTier" :key="entry.key">
+                      <td class="py-1 pr-3 font-mono">{{ entry.key }}</td>
+                      <td class="py-1 text-right tabular-nums">×{{ fmtFactor(entry.value) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <dl class="space-y-1 text-xs">
+                <div v-if="formFactors.imageInputRatio" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorImageInput') }}</dt>
+                  <dd class="tabular-nums">+{{ fmtFactor(formFactors.imageInputRatio) }} / {{ t('modelPrice.factorPerImage') }}</dd>
+                </div>
+                <div v-if="formFactors.videoInput.length" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInput') }}</dt>
+                  <dd class="text-right tabular-nums">{{ formFactors.videoInput.map(entry => `${entry.key} ×${fmtFactor(entry.value)}`).join('，') }}</dd>
+                </div>
+                <div v-if="formFactors.videoInputRatio" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputRatio') }}</dt>
+                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.videoInputRatio) }}</dd>
+                </div>
+                <div v-if="formFactors.videoInputAddSeconds" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputAdd') }}</dt>
+                  <dd class="tabular-nums">{{ t('modelPrice.factorAddSeconds', { n: fmtFactor(formFactors.videoInputAddSeconds) }) }}</dd>
+                </div>
+                <div v-if="formFactors.videoInputBillSeconds" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputBillSeconds') }}</dt>
+                  <dd>{{ t('modelPrice.factorBillSecondsOn') }}</dd>
+                </div>
+                <div v-if="formFactors.referenceImageRatio" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorRefImage') }}</dt>
+                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.referenceImageRatio) }}</dd>
+                </div>
+                <div v-if="formFactors.referenceImageAddSeconds" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorRefImageAdd') }}</dt>
+                  <dd class="tabular-nums">{{ t('modelPrice.factorAddSeconds', { n: fmtFactor(formFactors.referenceImageAddSeconds) }) }}</dd>
+                </div>
+                <div v-if="formFactors.audioOutputRatio" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorAudioOutput') }}</dt>
+                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.audioOutputRatio) }}</dd>
+                </div>
+              </dl>
+              <p v-if="form.type === 'audio' && form.unit === 'second'" class="text-xs text-zinc-500">{{ t('modelPrice.factorAudioPerSecond') }}</p>
+            </div>
+            <details v-if="formGatewayModel?.billingExpr" class="mt-3">
+              <summary class="cursor-pointer text-xs text-zinc-500">{{ t('modelPrice.billingExpr') }}</summary>
+              <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-zinc-50 p-2 font-mono text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">{{ formGatewayModel.billingExpr }}</pre>
+            </details>
+          </div>
           <div class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
             <p class="mb-3 text-sm font-medium text-zinc-900 dark:text-white">{{ t('modelPrice.promoTitle') }}</p>
             <p class="mb-4 text-xs text-zinc-500">{{ t('modelPrice.promoHint') }}</p>
@@ -1300,6 +1436,12 @@ async function confirmImport() {
         <p class="text-sm text-zinc-600 dark:text-zinc-300">
           {{ t('modelPrice.importBody', { count: selectedUnpriced.length }) }}
         </p>
+        <UCheckbox
+          v-model="reprice"
+          class="mt-3"
+          :label="t('modelPrice.importReprice')"
+          :description="t('modelPrice.importRepriceHelp')"
+        />
       </template>
       <template #footer>
         <UButton type="button" color="neutral" variant="outline" :disabled="importing" @click="() => { importOpen = false }">{{ t('common.cancel') }}</UButton>

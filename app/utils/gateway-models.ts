@@ -17,6 +17,10 @@ export type GatewayModel = {
   resolutions: string
   /** 相对基准档的分辨率 / 参考视频倍率（JSON） */
   priceFactors: string
+  /** 网关原始计费表达式（v1/v2），供展示与审计 */
+  billingExpr: string
+  /** 非空 = 表达式无法自动换算，建议积分为 0，需手填 */
+  warning: string
   existing: boolean
 }
 
@@ -61,6 +65,8 @@ export function toGatewayModel(item: any): GatewayModel {
     estimate: String(item?.estimate || ''),
     resolutions: String(item?.resolutions || ''),
     priceFactors: String(item?.price_factors || ''),
+    billingExpr: String(item?.billing_expr || ''),
+    warning: String(item?.warning || ''),
     existing: Boolean(item?.existing),
   }
 }

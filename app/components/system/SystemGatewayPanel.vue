@@ -16,8 +16,6 @@ const gatewayForm = reactive({
   accessToken: '',
   userId: '',
   uploadBaseUrl: '',
-  markupRate: '3',
-  pointsRate: '20',
   usdRate: '7.3',
   partnerDiscount: '1',
   alertUsd: '20',
@@ -32,8 +30,6 @@ const qiniuForm = reactive({
 const errors = reactive({
   baseUrl: '',
   pricingBaseUrl: '',
-  markupRate: '',
-  pointsRate: '',
   usdRate: '',
   partnerDiscount: '',
   alertUsd: '',
@@ -54,8 +50,6 @@ let gatewaySnapshot = {
   baseUrl: '',
   pricingBaseUrl: '',
   uploadBaseUrl: '',
-  markupRate: '3',
-  pointsRate: '20',
   usdRate: '7.3',
   partnerDiscount: '1',
   hasApiKey: false,
@@ -86,8 +80,6 @@ function applyConfig(raw: any) {
   gatewayForm.accessToken = ''
   gatewayForm.userId = String(gateway.user_id || '')
   gatewayForm.uploadBaseUrl = String(data.upload_base_url || '')
-  gatewayForm.markupRate = String(pricing.markup_rate ?? 3)
-  gatewayForm.pointsRate = String(pricing.points_rate ?? 20)
   gatewayForm.usdRate = String(pricing.usd_rate ?? 7.3)
   gatewayForm.partnerDiscount = String(pricing.partner_discount ?? 1)
   qiniuForm.accessKey = ''
@@ -102,8 +94,6 @@ function applyConfig(raw: any) {
     baseUrl: gatewayForm.baseUrl,
     pricingBaseUrl: gatewayForm.pricingBaseUrl,
     uploadBaseUrl: gatewayForm.uploadBaseUrl,
-    markupRate: gatewayForm.markupRate,
-    pointsRate: gatewayForm.pointsRate,
     usdRate: gatewayForm.usdRate,
     partnerDiscount: gatewayForm.partnerDiscount,
     hasApiKey: Boolean(gateway.has_api_key),
@@ -158,8 +148,6 @@ function positiveNumber(raw: string) {
 function validateGateway() {
   errors.baseUrl = ''
   errors.pricingBaseUrl = ''
-  errors.markupRate = ''
-  errors.pointsRate = ''
   errors.usdRate = ''
   errors.partnerDiscount = ''
   errors.alertUsd = ''
@@ -171,10 +159,6 @@ function validateGateway() {
   const pricingBaseUrl = gatewayForm.pricingBaseUrl.trim()
   if (pricingBaseUrl && !/^https?:\/\/.+/i.test(pricingBaseUrl))
     errors.pricingBaseUrl = t('system.gatewayBaseUrlInvalid')
-  if (!positiveNumber(gatewayForm.markupRate))
-    errors.markupRate = t('system.gatewayRateInvalid')
-  if (!positiveNumber(gatewayForm.pointsRate))
-    errors.pointsRate = t('system.gatewayRateInvalid')
   if (!positiveNumber(gatewayForm.usdRate))
     errors.usdRate = t('system.gatewayRateInvalid')
   const partnerDiscount = positiveNumber(gatewayForm.partnerDiscount)
@@ -184,7 +168,7 @@ function validateGateway() {
   const alertNum = Number(alert)
   if (alert === '' || !Number.isFinite(alertNum) || alertNum < 0)
     errors.alertUsd = t('system.gatewayAlertInvalid')
-  return !errors.baseUrl && !errors.pricingBaseUrl && !errors.markupRate && !errors.pointsRate && !errors.usdRate && !errors.partnerDiscount && !errors.alertUsd
+  return !errors.baseUrl && !errors.pricingBaseUrl && !errors.usdRate && !errors.partnerDiscount && !errors.alertUsd
 }
 
 async function persist(payload: Record<string, unknown>, section: 'gateway' | 'qiniu', successMsg: string) {
@@ -216,8 +200,6 @@ async function submitGateway() {
   const payload: Record<string, unknown> = {}
   const baseUrl = gatewayForm.baseUrl.trim().replace(/\/$/, '')
   const uploadBaseUrl = gatewayForm.uploadBaseUrl.trim().replace(/\/$/, '')
-  const markupRate = positiveNumber(gatewayForm.markupRate)
-  const pointsRate = positiveNumber(gatewayForm.pointsRate)
   const usdRate = positiveNumber(gatewayForm.usdRate)
   const partnerDiscount = positiveNumber(gatewayForm.partnerDiscount)
   if (gatewayForm.enabled !== gatewaySnapshot.enabled)
@@ -229,10 +211,6 @@ async function submitGateway() {
     payload.pricing_base_url = pricingBaseUrl
   if (uploadBaseUrl !== gatewaySnapshot.uploadBaseUrl)
     payload.upload_base_url = uploadBaseUrl
-  if (markupRate !== Number(gatewaySnapshot.markupRate))
-    payload.markup_rate = markupRate
-  if (pointsRate !== Number(gatewaySnapshot.pointsRate))
-    payload.points_rate = pointsRate
   if (usdRate !== Number(gatewaySnapshot.usdRate))
     payload.usd_rate = usdRate
   if (partnerDiscount !== Number(gatewaySnapshot.partnerDiscount))
@@ -347,12 +325,9 @@ async function submitQiniu() {
         <UFormField :label="t('system.gatewayUserId')" :help="t('system.gatewayUserIdHelp')">
           <UInput v-model="gatewayForm.userId" class="w-full" placeholder="1" />
         </UFormField>
-        <UFormField :label="t('system.gatewayMarkupRate')" :help="t('system.gatewayMarkupRateHelp')" :error="errors.markupRate || undefined">
-          <UInput v-model="gatewayForm.markupRate" type="number" min="0" step="0.1" class="w-full" placeholder="3" />
-        </UFormField>
-        <UFormField :label="t('system.gatewayPointsRate')" :help="t('system.gatewayPointsRateHelp')" :error="errors.pointsRate || undefined">
-          <UInput v-model="gatewayForm.pointsRate" type="number" min="0" step="0.1" class="w-full" placeholder="20" />
-        </UFormField>
+        <div class="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 sm:col-span-2">
+          {{ t('system.gatewayPricingNote') }}
+        </div>
         <UFormField :label="t('system.gatewayUsdRate')" :help="t('system.gatewayUsdRateHelp')" :error="errors.usdRate || undefined">
           <UInput v-model="gatewayForm.usdRate" type="number" min="0" step="0.01" class="w-full" placeholder="7.3" />
         </UFormField>

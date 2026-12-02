@@ -20,9 +20,9 @@ export const adminGatewayApi = {
   setupStatus() {
     return http.get('/admin/setup/status')
   },
-  /** 把网关模型导入 model_price；已存在只补 label/type/unit，不改价格 */
-  importModels(models: Record<string, unknown>[]) {
-    return http.post('/admin/gateway/models/import', { models })
+  /** 把网关模型导入 model_price；已存在只补 label/type/unit，不改价格。reprice=true 时按网关新规则覆盖已有模型的价格 */
+  importModels(models: Record<string, unknown>[], reprice = false) {
+    return http.post('/admin/gateway/models/import', { models, reprice })
   },
 }
 

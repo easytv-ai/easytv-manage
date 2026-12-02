@@ -49,13 +49,13 @@ export function useGatewayModels() {
     }
   }
 
-  /** 导入选中的模型，成功后把实际入库的标成已定价；已在导入中返回 null */
-  async function importGatewayModels(items: GatewayModel[]): Promise<GatewayImportResult | null> {
+  /** 导入选中的模型，成功后把实际入库的标成已定价；已在导入中返回 null。reprice=true 时覆盖已有模型的价格 */
+  async function importGatewayModels(items: GatewayModel[], reprice = false): Promise<GatewayImportResult | null> {
     if (!items.length || importing.value)
       return null
     importing.value = true
     try {
-      const raw = await adminGatewayApi.importModels(items.map(toGatewayImportItem))
+      const raw = await adminGatewayApi.importModels(items.map(toGatewayImportItem), reprice)
       if (!raw || raw.success !== true)
         return { ok: false, message: String(raw?.message || '') }
       const data = raw?.data ?? {}
