@@ -209,7 +209,7 @@ function promoState(item: PriceRow): 'active' | 'scheduled' | 'ended' | 'none' {
 const saving = ref(false)
 
 const confirmOpen = ref(false)
-const confirmAction = ref<'status' | 'delete'>('status')
+const confirmAction = ref<'status' | 'delete' | 'clearLabels'>('status')
 const confirmItem = ref<PriceRow | null>(null)
 const confirming = ref(false)
 const importOpen = ref(false)
@@ -540,8 +540,7 @@ function onPickModel(value: string) {
   if (m) {
     form.type = m.type
     form.unit = m.unit
-    if (!form.label)
-      form.label = m.label
+    // 不预填展示名：网关只有 description，不是运营要的短名
     if (!form.pointsPerUnit && m.suggestPoints)
       form.pointsPerUnit = String(m.suggestPoints)
     // 网关分辨率倍率表推出的档位，手填过就不覆盖
@@ -641,13 +640,12 @@ async function submit() {
   }
 }
 
-/** 网关把 description 写进了展示名。句子很长时不当成名字引用，改用模型标识。 */
+/** 确认框里的模型名：有自定义展示名就带上，吃不准时退回模型标识 */
 function confirmName(item: PriceRow | null) {
   if (!item)
     return ''
   const label = item.label.trim()
-  const shortName = label && label !== item.model && label.length <= 32 && !/[;。]/.test(label) && !label.includes('. ')
-  return shortName ? `${label}（${item.model}）` : item.model
+  return label && label !== item.model ? `${label}（${item.model}）` : item.model
 }
 
 function requestConfirm(item: PriceRow, action: 'status' | 'delete') {
@@ -656,12 +654,46 @@ function requestConfirm(item: PriceRow, action: 'status' | 'delete') {
   confirmOpen.value = true
 }
 
+function requestClearLabels() {
+  confirmItem.value = null
+  confirmAction.value = 'clearLabels'
+  confirmOpen.value = true
+}
+
+const confirmTitle = computed(() => {
+  if (confirmAction.value === 'clearLabels')
+    return t('modelPrice.clearLabelsTitle')
+  return confirmAction.value === 'delete'
+    ? t('modelPrice.confirmDelete')
+    : t('modelPrice.confirmStatus', { action: confirmItem.value?.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable') })
+})
+const confirmTone = computed<'error' | 'warning' | 'success'>(() => {
+  if (confirmAction.value === 'clearLabels' || confirmAction.value === 'delete')
+    return 'error'
+  return confirmItem.value?.status === 1 ? 'warning' : 'success'
+})
+const confirmText = computed(() =>
+  confirmAction.value === 'clearLabels' ? t('modelPrice.clearLabels') : confirmAction.value === 'delete' ? t('common.delete') : t('common.confirm'),
+)
+
 async function confirm() {
-  if (!confirmItem.value)
+  if (confirmAction.value !== 'clearLabels' && !confirmItem.value)
     return
   confirming.value = true
   try {
-    const item = confirmItem.value
+    if (confirmAction.value === 'clearLabels') {
+      const raw = await adminModelPriceApi.clearLabels() as { success?: boolean, message?: string, data?: { cleared?: number } }
+      if (!isOk(raw)) {
+        notify(raw?.message ?? t('common.opFail'), 'error')
+        return
+      }
+      const cleared = Number(raw?.data?.cleared) || 0
+      notify(cleared > 0 ? t('modelPrice.clearLabelsOk', { n: cleared }) : t('modelPrice.clearLabelsNone'), cleared > 0 ? 'success' : 'info')
+      confirmOpen.value = false
+      await fetchAll(`l-${Date.now()}`)
+      return
+    }
+    const item = confirmItem.value!
     const raw = confirmAction.value === 'delete'
       ? await adminModelPriceApi.remove(item.id)
       : await adminModelPriceApi.update(item.id, { status: item.status === 1 ? 2 : 1 })
@@ -760,6 +792,18 @@ async function confirmImport() {
           @click="syncGatewayAll"
         >
           {{ syncingAll ? t('modelPrice.syncing') : t('modelPrice.syncGatewayAll') }}
+        </UButton>
+        <UButton
+          v-if="isSuperAdmin"
+          type="button"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-eraser"
+          :disabled="confirming || fetching || importing"
+          :title="t('modelPrice.clearLabelsHelp')"
+          @click="requestClearLabels"
+        >
+          {{ t('modelPrice.clearLabels') }}
         </UButton>
         <UButton type="button" icon="i-lucide-plus" @click="openCreate()">{{ t('modelPrice.create') }}</UButton>
       </template>
@@ -979,16 +1023,22 @@ async function confirmImport() {
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
-      :title="confirmAction === 'delete' ? t('modelPrice.confirmDelete') : t('modelPrice.confirmStatus', { action: confirmItem?.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable') })"
-      :tone="confirmAction === 'delete' ? 'error' : confirmItem?.status === 1 ? 'warning' : 'success'"
-      :confirm-text="confirmAction === 'delete' ? t('common.delete') : t('common.confirm')"
+      :title="confirmTitle"
+      :tone="confirmTone"
+      :confirm-text="confirmText"
       :cancel-text="t('common.cancel')"
       :loading-text="t('common.processing')"
       :loading="confirming"
       @confirm="confirm"
     >
-      <p>{{ t('modelPrice.confirmBody', { action: confirmAction === 'delete' ? t('common.delete') : (confirmItem?.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable')), name: confirmName(confirmItem) }) }}</p>
-      <p v-if="confirmAction === 'delete' || confirmItem?.status === 1">{{ t('modelPrice.confirmWarn') }}</p>
+      <template v-if="confirmAction === 'clearLabels'">
+        <p>{{ t('modelPrice.clearLabelsBody') }}</p>
+        <p>{{ t('modelPrice.clearLabelsWarn') }}</p>
+      </template>
+      <template v-else>
+        <p>{{ t('modelPrice.confirmBody', { action: confirmAction === 'delete' ? t('common.delete') : (confirmItem?.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable')), name: confirmName(confirmItem) }) }}</p>
+        <p v-if="confirmAction === 'delete' || confirmItem?.status === 1">{{ t('modelPrice.confirmWarn') }}</p>
+      </template>
     </ManageConfirmModal>
 
     <USlideover

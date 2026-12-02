@@ -73,11 +73,13 @@ export function parseGatewayModels(raw: any): GatewayModel[] | null {
   return list.map((item: any) => toGatewayModel(item)).filter((m: GatewayModel) => m.model)
 }
 
-/** 导入条目（POST /admin/gateway/models/import）：积分用网关建议值，会员价不单独设 */
+/**
+ * 导入条目（POST /admin/gateway/models/import）：积分用网关建议值，会员价不单独设。
+ * 不带 label：网关只有 description，写进展示名会把运营手填的自定义名顶掉。
+ */
 export function toGatewayImportItem(m: GatewayModel) {
   return {
     model: m.model,
-    label: m.label,
     type: m.type,
     unit: m.unit,
     points_per_unit: m.suggestPoints,

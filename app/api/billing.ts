@@ -177,6 +177,10 @@ export const adminModelPriceApi = {
   syncGatewayAll(force = false) {
     return http.post(`/admin/model-price/sync-gateway${force ? '?force=1' : ''}`, {})
   },
+  /** POST /admin/model-price/clear-labels：清空全部自定义展示名（早期网关导入写进来的英文描述） */
+  clearLabels() {
+    return http.post('/admin/model-price/clear-labels', {})
+  },
   /** GET /admin/model-price/health?days=7：按模型看近 N 天成功率与失败原因（API.md 37） */
   health(days = 7) {
     return http.get('/admin/model-price/health', { days })
