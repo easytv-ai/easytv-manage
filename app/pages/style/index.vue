@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { adminStyleApi, isOk, parsePaged, type AdminStylePayload } from '~/api/creative'
+import { adminModelPriceApi } from '~/api/billing'
 import { uploadAssetFile } from '~/api/asset'
-import { CONSOLE_DEFAULT_PAGE_SIZE } from '~/utils/consoleSelectItems'
+import { CONSOLE_DEFAULT_PAGE_SIZE, SELECT_ITEM_ALL, SELECT_ITEM_UNSET } from '~/utils/consoleSelectItems'
 
 const { t } = useI18n()
 useHead({ title: () => t('style.pageTitle') })
@@ -20,6 +21,8 @@ type StyleRow = {
   negative: string
   tags: string[]
   category: string
+  models: string[]
+  refUrls: string[]
   kinds: StyleKind[]
   uses: number
   sortOrder: number
@@ -37,7 +40,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(CONSOLE_DEFAULT_PAGE_SIZE)
 
-const draft = reactive({ keyword: '', category: '', status: '__all__', source: '__all__' })
+const draft = reactive({ keyword: '', category: SELECT_ITEM_ALL, status: '__all__', source: '__all__' })
 const applied = ref({ ...draft })
 
 const statusItems = computed(() => [
@@ -46,6 +49,27 @@ const statusItems = computed(() => [
   { label: t('common.offShelf'), value: '2' },
   { label: t('common.pendingReview'), value: '3' },
   { label: t('common.featured'), value: '4' },
+])
+
+const STYLE_CATEGORY_DEFS = [
+  { value: '摄影写真', labelKey: 'style.catPhoto' },
+  { value: '电商营销', labelKey: 'style.catCommerce' },
+  { value: '动漫游戏', labelKey: 'style.catAnime' },
+  { value: '风格插画', labelKey: 'style.catIllustration' },
+  { value: '平面设计', labelKey: 'style.catGraphic' },
+  { value: '建筑及室内设计', labelKey: 'style.catInterior' },
+  { value: '创意玩法', labelKey: 'style.catPlay' },
+  { value: '文创周边', labelKey: 'style.catMerch' },
+] as const
+
+const categoryItems = computed(() => STYLE_CATEGORY_DEFS.map(item => ({
+  label: t(item.labelKey),
+  value: item.value,
+})))
+
+const categoryFilterItems = computed(() => [
+  { label: t('style.allCategories'), value: SELECT_ITEM_ALL },
+  ...categoryItems.value,
 ])
 
 const sourceItems = computed(() => [
@@ -90,6 +114,8 @@ function toRow(item: any): StyleRow {
     negative: item.negative ?? '',
     tags: Array.isArray(item.tags) ? item.tags : [],
     category: item.category ?? '',
+    models: Array.isArray(item.models) ? item.models.map((id: unknown) => String(id)).filter(Boolean) : [],
+    refUrls: Array.isArray(item.ref_urls) ? item.ref_urls.map((url: unknown) => String(url)).filter(Boolean) : [],
     kinds: Array.isArray(item.kinds) ? item.kinds.filter((k: string) => k === 'image' || k === 'video') : [],
     uses: Number(item.uses) || 0,
     sortOrder: Number(item.sort_order) || 0,
@@ -107,7 +133,7 @@ const fetchList = useClientListFetch(async () => {
       page: page.value,
       page_size: pageSize.value,
       keyword: applied.value.keyword || undefined,
-      category: applied.value.category || undefined,
+      category: applied.value.category === SELECT_ITEM_ALL ? undefined : applied.value.category,
       status: applied.value.status === '__all__' ? undefined : applied.value.status,
       source: applied.value.source === '__all__' ? undefined : (applied.value.source as 'official' | 'user'),
     })
@@ -139,13 +165,44 @@ function search() {
 }
 
 function reset() {
-  Object.assign(draft, { keyword: '', category: '', status: '__all__', source: '__all__' })
+  Object.assign(draft, { keyword: '', category: SELECT_ITEM_ALL, status: '__all__', source: '__all__' })
   search()
 }
 
 onMounted(() => {
   void fetchList()
+  void loadImageModels()
 })
+
+const imageModels = ref<Array<{ id: string, label: string }>>([])
+
+async function loadImageModels() {
+  const found: Array<{ id: string, label: string }> = []
+  try {
+    for (let pageNo = 1; pageNo <= 10; pageNo++) {
+      const raw = await adminModelPriceApi.list({ page: pageNo, page_size: 100 })
+      const parsed = parsePaged<{ type?: string, status?: number, model?: string, label?: string }>(raw)
+      const items = parsed?.items ?? []
+      for (const item of items) {
+        if (item.type === 'image' && Number(item.status ?? 1) === 1 && item.model) {
+          found.push({ id: String(item.model), label: String(item.label || item.model) })
+        }
+      }
+      if (items.length < 100)
+        break
+    }
+  }
+  catch {
+    found.length = 0
+  }
+  imageModels.value = found
+}
+
+function toggleModel(id: string) {
+  if (editingUserStyle.value)
+    return
+  form.models = form.models.includes(id) ? form.models.filter(item => item !== id) : [...form.models, id]
+}
 
 watch([page, pageSize], ([, size], [, prevSize]) => {
   if (size !== prevSize)
@@ -161,14 +218,25 @@ const formOpen = ref(false)
 const editing = ref<StyleRow | null>(null)
 /** 编辑用户投稿时只放开分类 / 标签 / 排序，其余字段锁定 */
 const editingUserStyle = computed(() => !!editing.value && isUserStyle(editing.value))
-const form = reactive({ name: '', prompt: '', negative: '', coverUrl: '', tags: '', category: '', kinds: 'all', sortOrder: 0 })
+const form = reactive({
+  name: '',
+  prompt: '',
+  negative: '',
+  coverUrl: '',
+  tags: '',
+  category: SELECT_ITEM_UNSET,
+  kinds: 'all',
+  sortOrder: 0,
+  models: [] as string[],
+  refUrls: [] as string[],
+})
 const errors = reactive({ name: '', prompt: '' })
 const saving = ref(false)
 const uploading = ref(false)
 const coverFile = ref<File | null>(null)
 
 function resetForm() {
-  Object.assign(form, { name: '', prompt: '', negative: '', coverUrl: '', tags: '', category: '', kinds: 'all', sortOrder: 0 })
+  Object.assign(form, { name: '', prompt: '', negative: '', coverUrl: '', tags: '', category: SELECT_ITEM_UNSET, kinds: 'all', sortOrder: 0, models: [], refUrls: [] })
   Object.assign(errors, { name: '', prompt: '' })
   uploading.value = false
   coverFile.value = null
@@ -189,11 +257,17 @@ function openEdit(item: StyleRow) {
     negative: item.negative,
     coverUrl: item.coverUrl,
     tags: item.tags.join('、'),
-    category: item.category,
+    category: categoryItems.value.some(option => option.value === item.category) ? item.category : SELECT_ITEM_UNSET,
     kinds: item.kinds.length === 1 ? item.kinds[0] : 'all',
     sortOrder: item.sortOrder,
+    models: [...item.models],
+    refUrls: [...item.refUrls],
   })
   formOpen.value = true
+}
+
+function formCategory() {
+  return form.category === SELECT_ITEM_UNSET ? '' : form.category.trim()
 }
 
 function validate() {
@@ -240,6 +314,48 @@ async function onCoverFile(value: File | File[] | null | undefined) {
   }
 }
 
+async function onRefFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length || uploading.value || editingUserStyle.value)
+    return
+  for (const file of files) {
+    if (form.refUrls.length >= 20)
+      break
+    const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`
+    if (!COVER_EXTS.includes(ext)) {
+      notify(t('common.imageTypeOnly'), 'error')
+      continue
+    }
+    if (file.size > COVER_MAX_BYTES) {
+      notify(t('style.coverTooLarge'), 'error')
+      continue
+    }
+    uploading.value = true
+    try {
+      const url = await uploadAssetFile(file)
+      if (!form.refUrls.includes(url))
+        form.refUrls.push(url)
+      if (!form.coverUrl)
+        form.coverUrl = url
+    }
+    catch (error: any) {
+      notify(error?.message || t('common.uploadFail'), 'error')
+      break
+    }
+    finally {
+      uploading.value = false
+    }
+  }
+}
+
+function removeRef(url: string) {
+  if (editingUserStyle.value || uploading.value)
+    return
+  form.refUrls = form.refUrls.filter(item => item !== url)
+}
+
 async function save() {
   if (saving.value || uploading.value || !validate())
     return
@@ -249,7 +365,7 @@ async function save() {
     const payload: AdminStylePayload = editing.value && isUserStyle(editing.value)
       ? {
           tags: form.tags.split(/[、,，]/).map(v => v.trim()).filter(Boolean),
-          category: form.category.trim(),
+          category: formCategory(),
           sort_order: Number(form.sortOrder) || 0,
         }
       : {
@@ -259,8 +375,10 @@ async function save() {
           cover_url: form.coverUrl.trim(),
           // 顿号和逗号都收，运营怎么顺手怎么填
           tags: form.tags.split(/[、,，]/).map(v => v.trim()).filter(Boolean),
-          category: form.category.trim(),
+          category: formCategory(),
           kinds: form.kinds === 'all' ? [] : [form.kinds],
+          models: [...form.models],
+          ref_urls: [...form.refUrls],
           sort_order: Number(form.sortOrder) || 0,
         }
     const raw = editing.value
@@ -377,7 +495,7 @@ async function doDelete() {
           <UInput icon="i-lucide-search" v-model="draft.keyword" :placeholder="t('style.keywordPh')" class="w-full" @keyup.enter="search" />
         </ManageFilterField>
         <ManageFilterField :label="t('common.category')">
-          <UInput v-model="draft.category" :placeholder="t('style.categoryPh')" class="w-full" @keyup.enter="search" />
+          <ManageSelect v-model="draft.category" :items="categoryFilterItems" value-key="value" class="w-full" />
         </ManageFilterField>
         <ManageFilterField :label="t('common.source')">
           <ManageSelect v-model="draft.source" :items="sourceItems" value-key="value" class="w-full" />
@@ -412,7 +530,7 @@ async function doDelete() {
             <tr v-for="item in rows" :key="item.id" class="group hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
               <td class="max-w-0 w-full px-4 py-3 text-left">
                 <div class="flex min-w-0 items-center gap-3">
-                  <div class="flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">
+                  <div class="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">
                     <img v-if="item.coverUrl" :src="item.coverUrl" alt="" class="h-full w-full object-cover">
                     <UIcon v-else name="i-lucide-image-off" class="size-5 text-zinc-400" />
                   </div>
@@ -462,7 +580,7 @@ async function doDelete() {
       </template>
     </div>
 
-    <UModal v-model:open="formOpen" :title="editing ? t('style.editTitle') : t('style.createTitle')" :ui="{ content: 'w-[min(96vw,40rem)]', footer: 'justify-end gap-2' }">
+    <UModal v-model:open="formOpen" :title="editing ? t('style.editTitle') : t('style.createTitle')" :ui="{ content: 'w-[min(96vw,46rem)]', footer: 'justify-end gap-2' }">
       <template #body>
         <div class="space-y-5">
           <UFormField :label="t('common.name')" required :error="errors.name || undefined">
@@ -479,7 +597,7 @@ async function doDelete() {
               <UInput v-model="form.tags" class="w-full" />
             </UFormField>
             <UFormField :label="t('common.category')" :help="t('style.categoryHelp')">
-              <UInput v-model="form.category" maxlength="50" :placeholder="t('style.categoryHint')" class="w-full" />
+              <ManageSelect v-model="form.category" :items="[{ label: t('style.noCategory'), value: SELECT_ITEM_UNSET }, ...categoryItems]" value-key="value" class="w-full" />
             </UFormField>
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
@@ -490,24 +608,52 @@ async function doDelete() {
               <UInput v-model.number="form.sortOrder" type="number" class="w-full" />
             </UFormField>
           </div>
+          <UFormField :label="t('style.modelsLabel')" :help="t('style.modelsHelp')">
+            <div class="flex max-h-36 flex-wrap gap-2 overflow-auto rounded-lg border border-zinc-200 p-2 dark:border-zinc-800">
+              <button
+                v-for="item in imageModels"
+                :key="item.id"
+                type="button"
+                class="rounded-full border px-2.5 py-1 text-xs"
+                :class="form.models.includes(item.id) ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900' : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300'"
+                :disabled="editingUserStyle"
+                @click="toggleModel(item.id)"
+              >
+                {{ item.label }}
+              </button>
+              <p v-if="!imageModels.length" class="text-xs text-zinc-400">{{ t('style.modelsEmpty') }}</p>
+            </div>
+          </UFormField>
           <p v-if="editingUserStyle" class="text-xs text-zinc-500">{{ t('style.userHint') }}</p>
-          <UFormField v-if="!editingUserStyle" :label="t('common.cover')">
-            <div v-if="form.coverUrl" class="relative">
-              <img :src="form.coverUrl" alt="" class="aspect-video w-full rounded-lg object-cover">
-              <UButton type="button" size="sm" color="neutral" class="absolute right-2 top-2" :disabled="uploading" @click="clearCover">
+          <UFormField :label="t('common.cover')" :help="t('style.coverHelp')">
+            <div v-if="form.coverUrl" class="relative w-36">
+              <img :src="form.coverUrl" alt="" class="aspect-[3/4] w-full rounded-lg object-cover">
+              <UButton v-if="!editingUserStyle" type="button" size="sm" color="neutral" class="absolute right-2 top-2" :disabled="uploading" @click="clearCover">
                 {{ t('common.clear') }}
               </UButton>
             </div>
             <UFileUpload
-              v-else
+              v-else-if="!editingUserStyle"
               :model-value="coverFile"
               accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
               :label="uploading ? t('common.uploading') : t('common.uploadCover')"
-              :description="t('skill.coverUploadHint')"
+              :description="t('style.coverUploadHint')"
               class="w-full min-h-40"
               :disabled="uploading"
               @update:model-value="onCoverFile"
             />
+          </UFormField>
+          <UFormField :label="t('style.refsLabel')" :help="t('style.refsHelp')">
+            <div class="flex flex-wrap gap-2">
+              <div v-for="url in form.refUrls" :key="url" class="relative w-16">
+                <img :src="url" alt="" class="aspect-[3/4] w-full rounded-md object-cover">
+                <button v-if="!editingUserStyle" type="button" class="absolute right-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white" :disabled="uploading" @click="removeRef(url)">{{ t('common.clear') }}</button>
+              </div>
+            </div>
+            <label v-if="!editingUserStyle && form.refUrls.length < 20" class="mt-2 inline-flex cursor-pointer items-center rounded-md border border-zinc-200 px-3 py-1.5 text-xs dark:border-zinc-700">
+              {{ uploading ? t('common.uploading') : t('style.refsAdd') }}
+              <input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif" multiple class="hidden" :disabled="uploading" @change="onRefFiles">
+            </label>
           </UFormField>
         </div>
       </template>

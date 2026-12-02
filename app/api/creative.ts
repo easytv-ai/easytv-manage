@@ -231,6 +231,8 @@ export type AdminStylePayload = {
   tags?: string[]
   category?: string
   kinds?: string[]
+  models?: string[]
+  ref_urls?: string[]
   sort_order?: number
   /** 1 可用（官方=已上架 / 用户=私有）、2 下架（官方）、3 待审核、4 已收录；用户风格只能在 1/3/4 之间 */
   status?: 1 | 2 | 3 | 4

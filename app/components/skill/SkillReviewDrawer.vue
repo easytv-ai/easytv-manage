@@ -3,7 +3,7 @@ import { adminSkillApi, formatUnix, isOk } from '~/api/creative'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
 /**
- * 技能审核详情抽屉：展示作者 / 描述 / 提示词 / 封面 / 示例视频 / 调用与收益，
+ * 技能审核详情抽屉：展示作者 / 简介 / 技能指令 / 封面 / 示例视频 / 调用与收益，
  * 可编辑 revenue_share 并随「通过」一起提交（PUT /admin/skill/:id/review）。
  */
 
@@ -125,7 +125,7 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
           <dd>{{ authorLabel }}</dd>
           <dt class="text-zinc-500">{{ t('skill.review.category') }}</dt>
           <dd>{{ skill.category || '—' }}</dd>
-          <dt class="text-zinc-500">{{ t('skill.review.descriptionLabel') }}</dt>
+          <dt class="text-zinc-500">{{ t('skill.summary') }}</dt>
           <dd class="whitespace-pre-wrap break-words">{{ skill.description || '—' }}</dd>
           <dt class="text-zinc-500">{{ t('skill.review.submittedAt') }}</dt>
           <dd>{{ formatUnix(skill.submitted_at) || '—' }}</dd>
@@ -138,18 +138,19 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
         </dl>
 
         <div>
-          <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.prompt') }}</h3>
-          <pre class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.prompt || '—' }}</pre>
-        </div>
-
-        <div v-if="skill.guide || skill.output_format">
           <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.guide') }}</h3>
           <p class="mb-2 text-xs text-zinc-500">{{ t('skill.review.guideHelp') }}</p>
-          <pre v-if="skill.guide" class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.guide }}</pre>
-          <template v-if="skill.output_format">
-            <h4 class="mb-1 mt-3 text-xs font-semibold text-zinc-500">{{ t('skill.review.outputFormat') }}</h4>
-            <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.output_format }}</pre>
-          </template>
+          <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.guide || '—' }}</pre>
+        </div>
+
+        <div v-if="skill.prompt">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.prompt') }}</h3>
+          <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.prompt }}</pre>
+        </div>
+
+        <div v-if="skill.output_format">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.outputFormat') }}</h3>
+          <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.output_format }}</pre>
         </div>
 
         <div v-if="videoUrl">

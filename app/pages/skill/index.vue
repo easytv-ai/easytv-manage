@@ -25,8 +25,10 @@ const tabItems = computed(() => [
 ])
 const formOpen = ref(false)
 const editing = ref<AdminSkill | null>(null)
-const form = reactive({ title: '', authorName: '', category: '', cover: '', guide: '', outputFormat: '' })
-const errors = reactive({ title: '', authorName: '', category: '' })
+const form = reactive({ title: '', authorName: '', category: '', cover: '', description: '', guide: '', videoUrl: '' })
+/** 这条技能原先只有提示词模板。保存时清掉模板，正文改记在技能指令里。 */
+const clearLegacyPrompt = ref(false)
+const errors = reactive({ title: '', authorName: '', category: '', description: '', guide: '' })
 const saving = ref(false)
 const uploading = ref(false)
 const coverFile = ref<File | null>(null)
@@ -208,8 +210,9 @@ function openCreate() {
   editing.value = null
   uploading.value = false
   coverFile.value = null
-  Object.assign(form, { title: '', authorName: '', category: SKILL_CATEGORIES[0], cover: '', guide: '', outputFormat: '' })
-  Object.assign(errors, { title: '', authorName: '', category: '' })
+  clearLegacyPrompt.value = false
+  Object.assign(form, { title: '', authorName: '', category: SKILL_CATEGORIES[0], cover: '', description: '', guide: '', videoUrl: '' })
+  Object.assign(errors, { title: '', authorName: '', category: '', description: '', guide: '' })
   formOpen.value = true
 }
 function openEdit(item: AdminSkill) {
@@ -221,22 +224,26 @@ function openEdit(item: AdminSkill) {
   uploading.value = false
   coverFile.value = null
   const raw = rawItems.get(item.id) ?? {}
+  clearLegacyPrompt.value = !String(raw.guide || '').trim() && Boolean(String(raw.prompt || '').trim())
   Object.assign(form, {
     title: item.title,
     authorName: item.authorName,
     category: item.category,
     cover: rawCovers.get(item.id) ?? '',
-    guide: raw.guide ?? '',
-    outputFormat: raw.output_format ?? '',
+    description: raw.description ?? '',
+    guide: raw.guide || raw.prompt || '',
+    videoUrl: raw.video_url ?? '',
   })
-  Object.assign(errors, { title: '', authorName: '', category: '' })
+  Object.assign(errors, { title: '', authorName: '', category: '', description: '', guide: '' })
   formOpen.value = true
 }
 function validate() {
   errors.title = form.title.trim() ? '' : t('skill.titleRequired')
   errors.authorName = form.authorName.trim() ? '' : t('common.nameRequired')
   errors.category = form.category ? '' : t('skill.categoryRequired')
-  return !errors.title && !errors.authorName && !errors.category
+  errors.description = form.description.trim() ? '' : t('skill.descriptionRequired')
+  errors.guide = form.guide.trim() ? '' : t('skill.guideRequired')
+  return !errors.title && !errors.authorName && !errors.category && !errors.description && !errors.guide
 }
 function clearCover() {
   if (uploading.value)
@@ -286,8 +293,10 @@ async function submit() {
       author_name: form.authorName.trim(),
       category: form.category,
       cover_url: form.cover.trim(),
+      description: form.description.trim(),
       guide: form.guide.trim(),
-      output_format: form.outputFormat.trim(),
+      video_url: form.videoUrl.trim(),
+      ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
     }
     const raw = editing.value
       ? await adminSkillApi.update(editing.value.id, payload)
@@ -462,12 +471,12 @@ async function confirm() {
       v-model:open="formOpen"
       :title="editing ? t('skill.editTitle') : t('skill.createTitle')"
       :description="t('skill.coverHint')"
-      :ui="{ content: 'w-[min(96vw,36rem)]', body: 'space-y-5', footer: 'justify-end gap-2' }"
+      :ui="{ content: 'w-[min(96vw,42rem)]', body: 'space-y-5', footer: 'justify-end gap-2' }"
     >
       <template #body>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField :label="t('common.name')" required :error="errors.title || undefined">
-            <UInput v-model="form.title" maxlength="40" :placeholder="t('skill.titlePh')" class="w-full" />
+          <UFormField :label="t('skill.name')" required :error="errors.title || undefined">
+            <UInput v-model="form.title" maxlength="80" :placeholder="t('skill.titlePh')" class="w-full" />
           </UFormField>
           <UFormField :label="t('skill.colAuthor')" required :error="errors.authorName || undefined">
             <UInput v-model="form.authorName" maxlength="32" :placeholder="t('common.nameRequired')" class="w-full" />
@@ -476,26 +485,20 @@ async function confirm() {
         <UFormField :label="t('common.category')" required :error="errors.category || undefined">
           <ManageSelect v-model="form.category" :items="skillCategories.map(item => ({ label: item.name, value: item.name }))" value-key="value" class="w-full" />
         </UFormField>
-        <UFormField
-          :label="t('skill.guide')"
-          :help="t('skill.guideHelp')"
-        >
+        <UFormField :label="t('skill.summary')" required :error="errors.description || undefined">
+          <UTextarea v-model="form.description" :rows="3" maxlength="500" :placeholder="t('skill.summaryPh')" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('skill.guide')" required :error="errors.guide || undefined" :help="t('skill.guideHelp')">
           <UTextarea
             v-model="form.guide"
-            :rows="5"
-            maxlength="4000"
+            :rows="12"
+            maxlength="30000"
             :placeholder="t('skill.guidePh')"
-            class="w-full"
+            class="w-full font-mono text-xs"
           />
         </UFormField>
-        <UFormField :label="t('skill.outputFormat')" :help="t('skill.outputFormatHelp')">
-          <UTextarea
-            v-model="form.outputFormat"
-            :rows="4"
-            maxlength="4000"
-            :placeholder="t('skill.outputOptional')"
-            class="w-full"
-          />
+        <UFormField :label="t('skill.video')" :help="t('skill.videoHelp')">
+          <UInput v-model="form.videoUrl" maxlength="1000" :placeholder="t('skill.videoPh')" class="w-full" />
         </UFormField>
         <UFormField :label="t('common.cover')">
           <div v-if="coverPreviewUrl" class="relative aspect-video overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900">
