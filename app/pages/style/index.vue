@@ -267,7 +267,8 @@ function openEdit(item: StyleRow) {
 }
 
 function formCategory() {
-  return form.category === SELECT_ITEM_UNSET ? '' : form.category.trim()
+  const category = String(form.category)
+  return category === SELECT_ITEM_UNSET ? '' : category.trim()
 }
 
 function validate() {
