@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { adminStyleApi, isOk, parsePaged, type AdminStylePayload } from '~/api/creative'
-import qiniu from '~/api/qiniu'
+import { uploadAssetFile } from '~/api/asset'
 import { CONSOLE_DEFAULT_PAGE_SIZE } from '~/utils/consoleSelectItems'
 
 const { t } = useI18n()
@@ -227,7 +227,7 @@ async function onCoverFile(value: File | File[] | null | undefined) {
   }
   uploading.value = true
   try {
-    form.coverUrl = await qiniu.uploadImage(file)
+    form.coverUrl = await uploadAssetFile(file)
     coverFile.value = null
     notify(t('common.coverUploaded'))
   }

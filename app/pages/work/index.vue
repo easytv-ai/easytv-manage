@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { adminCategoryApi, adminWorkApi, formatUnix, isOk, parsePaged } from '~/api/creative'
-import qiniu from '~/api/qiniu'
+import { uploadAssetFile } from '~/api/asset'
 import type { AdminWork } from '~/types/easytv-admin'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 import { SELECT_ITEM_ALL } from '~/utils/consoleSelectItems'
@@ -177,7 +177,7 @@ async function onCoverFile(value: File | File[] | null | undefined) {
   }
   uploading.value = true
   try {
-    form.cover = await qiniu.uploadImage(file)
+    form.cover = await uploadAssetFile(file)
     coverFile.value = null
     notify(t('common.coverUploaded'))
   }

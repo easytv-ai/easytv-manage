@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { adminCampaignApi, type CampaignEntry, type CampaignItem, type CampaignPayload, type CampaignPrize } from '~/api/campaign'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
-import qiniu from '~/api/qiniu'
+import { uploadAssetFile } from '~/api/asset'
 import { CONSOLE_DEFAULT_PAGE_SIZE } from '~/utils/consoleSelectItems'
 import { localInputToTs, tsToLocalInput } from '~/utils/datetime-input'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
@@ -306,7 +306,7 @@ async function onBannerFile(value: File | File[] | null | undefined) {
   }
   uploading.value = true
   try {
-    form.bannerUrl = await qiniu.uploadImage(file)
+    form.bannerUrl = await uploadAssetFile(file)
     bannerFile.value = null
     notify(t('campaign.bannerUploaded'))
   }

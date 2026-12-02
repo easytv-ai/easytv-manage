@@ -8,7 +8,7 @@ import {
   type AdminPromptPayload,
   type AdminPromptSourcePayload,
 } from '~/api/creative'
-import qiniu from '~/api/qiniu'
+import { uploadAssetFile } from '~/api/asset'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
@@ -251,7 +251,7 @@ async function onImageFile(field: ImageField, value: File | File[] | null | unde
   }
   busy.value = true
   try {
-    form[field] = await qiniu.uploadImage(file)
+    form[field] = await uploadAssetFile(file)
     fileRef.value = null
     notify(field === 'coverUrl' ? t('common.coverUploaded') : t('prompt.effectOk'))
   }

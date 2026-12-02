@@ -23,6 +23,8 @@ interface GrowthField {
   modelType?: ModelType
   /** kind=model：再按能力位过滤（如语音转写） */
   ability?: string
+  /** kind=model：只列出能带原图的图片模型（去除背景） */
+  imageRefs?: boolean
 }
 
 interface PricedModel {
@@ -31,6 +33,7 @@ interface PricedModel {
   type: string
   status: number
   abilities: string
+  imageInput: string
 }
 
 interface GrowthSection {
@@ -123,6 +126,7 @@ const SECTIONS: GrowthSection[] = [
       { key: 'TranscribeModel', kind: 'model', def: '', ability: 'transcribe' },
       { key: 'MediaStoryboardModel', kind: 'model', def: '', modelType: 'text' },
       { key: 'ComposeImageModel', kind: 'model', def: '', modelType: 'image' },
+      { key: 'RemoveBgModel', kind: 'model', def: '', modelType: 'image', imageRefs: true },
       { key: 'ComposeVideoModel', kind: 'model', def: '', modelType: 'video' },
       { key: 'ComposeAudioModel', kind: 'model', def: '', modelType: 'audio' },
     ],
@@ -215,11 +219,30 @@ function setModel(key: string, value: unknown) {
   form[key] = next === MODEL_AUTO ? '' : next
 }
 
+function inferImageInput(modelName: string) {
+  let name = modelName.toLowerCase()
+  const slash = name.lastIndexOf('/')
+  if (slash >= 0)
+    name = name.slice(slash + 1)
+  if (name.startsWith('gpt-image') || name.startsWith('chatgpt-image') || name === 'dall-e-2')
+    return 'edits'
+  if (name.startsWith('seedream') || name.startsWith('seededit') || name.startsWith('qwen-image') || name.startsWith('nano-banana') || name.includes('kontext') || (name.startsWith('gemini') && name.endsWith('-image')))
+    return 'url'
+  return 'none'
+}
+
+function supportsImageRef(row: PricedModel) {
+  const mode = row.imageInput.trim() || inferImageInput(row.model)
+  return mode === 'edits' || mode === 'url'
+}
+
 function modelItems(field: GrowthField) {
   const current = String(form[field.key] ?? '')
   const matched = prices.value.filter((row) => {
     if (field.ability)
       return hasAbility(row, field.ability)
+    if (field.imageRefs)
+      return row.type === 'image' && supportsImageRef(row)
     return row.type === field.modelType
   })
   const items = [{ label: t('system.growthModelAuto'), value: MODEL_AUTO }]
@@ -260,6 +283,7 @@ async function loadPrices() {
     type: String(item?.type || ''),
     status: Number(item?.status) === 2 ? 2 : 1,
     abilities: String(item?.abilities || ''),
+    imageInput: String(item?.image_input || ''),
   })).filter(item => item.model)
 }
 
@@ -301,6 +325,8 @@ function fieldHelp(field: GrowthField) {
     return t('system.growthPlanPromptHint')
   if (field.key === 'VisionTextModel')
     return t('system.growthVisionModelHint')
+  if (field.key === 'RemoveBgModel')
+    return t('system.growthRemoveBgHint')
   if (field.key === 'TranscribeModel')
     return t('system.growthTranscribeHint')
   if (field.key === 'MediaStoryboardModel')
