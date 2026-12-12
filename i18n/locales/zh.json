@@ -1540,6 +1540,8 @@
     "factorAudioPerSecond": "按秒计价：单价为积分/秒",
     "billingExpr": "来源表达式（网关原始计费表达式）",
     "importReprice": "按网关新规则重算已有模型价格（覆盖手填单价）",
+    "importRepriceTargets": "会同时覆盖 {count} 个已有模型的价格：{models}",
+    "importRepriceNone": "网关目前给不出任何已有模型的建议积分，没有可重算的。",
     "importRepriceHelp": "勾选后，已有模型的积分单价、计价单位、分辨率与参数分档按网关建议值覆盖；不勾选只补齐缺失字段，手填价格不动。"
   },
   "audit": {

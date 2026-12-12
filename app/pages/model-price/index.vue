@@ -306,6 +306,12 @@ const filteredUnpriced = computed(() => {
 
 const selectedSet = computed(() => new Set(selectedModels.value))
 const selectedUnpriced = computed(() => unpriced.value.filter(item => selectedSet.value.has(item.model)))
+/** 勾了「按网关新规则重算」时会被覆盖价格的已有模型：网关给得出建议积分的才算，给不出的后端也会跳过 */
+const repriceTargets = computed(() => reprice.value ? gatewayModels.value.filter(m => m.existing && m.suggestPoints > 0) : [])
+const repriceTargetNames = computed(() => {
+  const names = repriceTargets.value.map(m => m.model)
+  return names.length > 12 ? `${names.slice(0, 12).join('、')} …` : names.join('、')
+})
 const filteredSelectedCount = computed(() => filteredUnpriced.value.filter(item => selectedSet.value.has(item.model)).length)
 const allFilteredSelected = computed(() => filteredUnpriced.value.length > 0 && filteredSelectedCount.value === filteredUnpriced.value.length)
 const someFilteredSelected = computed(() => filteredSelectedCount.value > 0 && filteredSelectedCount.value < filteredUnpriced.value.length)
@@ -817,7 +823,8 @@ async function confirmImport() {
     notify(t('modelPrice.importNeedSelect'), 'error')
     return
   }
-  const result = await importGatewayModels(items, reprice.value)
+  // 重算要把已有模型一起发过去：只发未定价的，后端没有东西可覆盖，勾不勾都一样
+  const result = await importGatewayModels([...items, ...repriceTargets.value], reprice.value)
   if (!result)
     return
   if (!result.ok) {
@@ -1442,6 +1449,9 @@ async function confirmImport() {
           :label="t('modelPrice.importReprice')"
           :description="t('modelPrice.importRepriceHelp')"
         />
+        <p v-if="reprice" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          {{ repriceTargets.length ? t('modelPrice.importRepriceTargets', { count: repriceTargets.length, models: repriceTargetNames }) : t('modelPrice.importRepriceNone') }}
+        </p>
       </template>
       <template #footer>
         <UButton type="button" color="neutral" variant="outline" :disabled="importing" @click="() => { importOpen = false }">{{ t('common.cancel') }}</UButton>

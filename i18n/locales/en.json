@@ -1540,6 +1540,8 @@
     "factorAudioPerSecond": "Per-second billing: the price is points/second",
     "billingExpr": "Source expression (raw gateway billing expression)",
     "importReprice": "Reprice existing models with the new gateway rules (overrides manual prices)",
+    "importRepriceTargets": "This will also overwrite prices for {count} existing models: {models}",
+    "importRepriceNone": "The gateway has no suggested points for any existing model, so there is nothing to reprice.",
     "importRepriceHelp": "When checked, existing models' points per unit, unit, resolutions and price tiers are overwritten with the gateway suggestions; otherwise only missing fields are filled and manual prices are kept."
   },
   "audit": {

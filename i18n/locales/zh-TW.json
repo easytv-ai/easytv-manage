@@ -1540,6 +1540,8 @@
     "factorAudioPerSecond": "按秒計價：單價為積分/秒",
     "billingExpr": "來源表達式（閘道原始計費表達式）",
     "importReprice": "按閘道新規則重算已有模型價格（覆蓋手填單價）",
+    "importRepriceTargets": "會同時覆蓋 {count} 個已有模型的價格：{models}",
+    "importRepriceNone": "閘道目前給不出任何已有模型的建議積分，沒有可重算的。",
     "importRepriceHelp": "勾選後，已有模型的積分單價、計價單位、解析度與參數分檔按閘道建議值覆蓋；不勾選只補齊缺失欄位，手填價格不動。"
   },
   "audit": {

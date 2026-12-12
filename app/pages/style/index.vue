@@ -257,7 +257,8 @@ function openEdit(item: StyleRow) {
     negative: item.negative,
     coverUrl: item.coverUrl,
     tags: item.tags.join('、'),
-    category: categoryItems.value.some(option => option.value === item.category) ? item.category : SELECT_ITEM_UNSET,
+    // 旧数据里手填的分类不在现在的清单里：原样留着，不动它就不会被这次保存清掉
+    category: item.category ? item.category : SELECT_ITEM_UNSET,
     kinds: item.kinds.length === 1 ? item.kinds[0] : 'all',
     sortOrder: item.sortOrder,
     models: [...item.models],
@@ -265,6 +266,15 @@ function openEdit(item: StyleRow) {
   })
   formOpen.value = true
 }
+
+/** 编辑表单的分类选项：现有清单，加上这条风格原本的自由文本分类（如果有） */
+const formCategoryItems = computed(() => {
+  const items: { label: string, value: string }[] = [{ label: t('style.noCategory'), value: SELECT_ITEM_UNSET }, ...categoryItems.value]
+  const legacy = String(editing.value?.category ?? '').trim()
+  if (legacy && !categoryItems.value.some(option => option.value === legacy))
+    items.push({ label: legacy, value: legacy })
+  return items
+})
 
 function formCategory() {
   const category = String(form.category)
@@ -598,7 +608,7 @@ async function doDelete() {
               <UInput v-model="form.tags" class="w-full" />
             </UFormField>
             <UFormField :label="t('common.category')" :help="t('style.categoryHelp')">
-              <ManageSelect v-model="form.category" :items="[{ label: t('style.noCategory'), value: SELECT_ITEM_UNSET }, ...categoryItems]" value-key="value" class="w-full" />
+              <ManageSelect v-model="form.category" :items="formCategoryItems" value-key="value" class="w-full" />
             </UFormField>
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
