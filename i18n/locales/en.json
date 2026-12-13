@@ -50,6 +50,7 @@
     "selectAll": "Select all on this page",
     "selectRow": "Select this row",
     "batchPartial": "{ok} succeeded, {fail} failed",
+    "batchPartialKept": "{ok} succeeded, {fail} failed. Failed rows stay selected so you can retry.",
     "batchFail": "Batch action failed. Try again.",
     "type": "Type",
     "title": "Title",

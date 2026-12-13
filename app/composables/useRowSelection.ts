@@ -38,6 +38,8 @@ export async function runLimited<T>(items: T[], limit: number, fn: (item: T) => 
   let cursor = 0
   let ok = 0
   let fail = 0
+  /** 没成功的那些，调用方可以留着选中让人重试 */
+  const failed: T[] = []
   async function worker() {
     while (cursor < items.length) {
       const item = items[cursor]
@@ -47,14 +49,17 @@ export async function runLimited<T>(items: T[], limit: number, fn: (item: T) => 
       try {
         if (await fn(item))
           ok += 1
-        else
+        else {
           fail += 1
+          failed.push(item)
+        }
       }
       catch {
         fail += 1
+        failed.push(item)
       }
     }
   }
   await Promise.all(Array.from({ length: size }, () => worker()))
-  return { ok, fail }
+  return { ok, fail, failed }
 }

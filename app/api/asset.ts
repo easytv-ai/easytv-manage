@@ -11,6 +11,6 @@ export async function uploadAssetFile(file: File): Promise<string> {
   const raw = await http.post('/admin/upload', form) as { success?: boolean, message?: string, data?: { url?: string } }
   const url = String(raw?.data?.url ?? '').trim()
   if (raw?.success === false || !url)
-    throw new Error(String(raw?.message || '上传失败'))
+    throw new Error(String(raw?.message || ''))
   return url
 }

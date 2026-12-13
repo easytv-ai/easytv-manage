@@ -50,6 +50,7 @@
     "selectAll": "全选当前页",
     "selectRow": "选择此行",
     "batchPartial": "成功 {ok} 条，失败 {fail} 条",
+    "batchPartialKept": "成功 {ok} 条，失败 {fail} 条；失败的仍保持选中，可以直接重试",
     "batchFail": "批量操作失败，请稍后重试",
     "type": "类型",
     "title": "标题",

@@ -691,6 +691,12 @@ async function submit() {
       promo_starts_at: localInputToTs(form.promoStartsAt),
       promo_ends_at: localInputToTs(form.promoEndsAt),
     }
+    // 手动给网关模型单独定价：把网关拉到的参数分档一并存下，否则只会按基准档计费
+    if (!editing.value) {
+      const factors = parseFactors(formGatewayModel.value?.priceFactors)
+      if (factors && Object.keys(factors).length)
+        payload.price_factors = JSON.stringify(factors)
+    }
     const raw = editing.value
       ? await adminModelPriceApi.update(editing.value.id, payload)
       : await adminModelPriceApi.create({ ...payload, status: 1 })

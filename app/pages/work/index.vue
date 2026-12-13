@@ -249,7 +249,7 @@ async function confirmBatch() {
     return
   confirming.value = true
   try {
-    const { ok, fail } = await runLimited(ids, 4, async (id) => {
+    const { ok, fail, failed } = await runLimited(ids, 4, async (id) => {
       const raw = action === 'batch-delete'
         ? await API.remove(id)
         : await API.setStatus(id, 2)
@@ -262,10 +262,13 @@ async function confirmBatch() {
     const done = action === 'batch-delete'
       ? t('work.batchDeleted', { n: ok })
       : t('work.batchOffShelf', { n: ok })
-    notify(fail ? t('common.batchPartial', { ok, fail }) : done, fail ? 'warning' : 'success')
+    notify(fail ? t('common.batchPartialKept', { ok, fail }) : done, fail ? 'warning' : 'success')
     confirmOpen.value = false
     clearSelection()
     await fetchList(`b-${Date.now()}`)
+    // 没成功的留着选中，方便看是哪几条、直接再点一次
+    if (failed.length)
+      selected.value = failed
   }
   finally {
     confirming.value = false
