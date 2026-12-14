@@ -25,16 +25,21 @@ const tabItems = computed(() => [
 ])
 const formOpen = ref(false)
 const editing = ref<AdminSkill | null>(null)
-const form = reactive({ title: '', authorName: '', category: '', cover: '', description: '', guide: '', videoUrl: '' })
+const form = reactive({ title: '', authorName: '', category: '', cover: '', description: '', guide: '', videoUrl: '', sortOrder: 0 })
 /** 这条技能原先只有提示词模板。保存时清掉模板，正文改记在技能指令里。 */
 const clearLegacyPrompt = ref(false)
 const errors = reactive({ title: '', authorName: '', category: '', description: '', guide: '' })
 const saving = ref(false)
-const uploading = ref(false)
+const uploadingCover = ref(false)
+const uploadingVideo = ref(false)
+const uploading = computed(() => uploadingCover.value || uploadingVideo.value)
 const coverFile = ref<File | null>(null)
+const videoFile = ref<File | null>(null)
 const COVER_MAX_BYTES = 8 * 1024 * 1024
+const VIDEO_MAX_BYTES = 50 * 1024 * 1024
 const COVER_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
-const coverPreviewUrl = computed(() => form.cover.trim() ? resolveMediaUrl(form.cover) : '')
+const VIDEO_EXTS = ['.mp4', '.webm']
+let mediaTicket = 0
 const confirmOpen = ref(false)
 const confirmAction = ref<'status' | 'delete' | 'unpublish'>('status')
 const confirmItem = ref<AdminSkill | null>(null)
@@ -206,12 +211,18 @@ function requestUnpublish(target: { id: number, title: string }) {
 function isPrivate(item: AdminSkill) {
   return item.userId > 0
 }
+function resetMedia() {
+  mediaTicket += 1
+  uploadingCover.value = false
+  uploadingVideo.value = false
+  coverFile.value = null
+  videoFile.value = null
+}
 function openCreate() {
   editing.value = null
-  uploading.value = false
-  coverFile.value = null
+  resetMedia()
   clearLegacyPrompt.value = false
-  Object.assign(form, { title: '', authorName: '', category: SKILL_CATEGORIES[0], cover: '', description: '', guide: '', videoUrl: '' })
+  Object.assign(form, { title: '', authorName: '', category: SKILL_CATEGORIES[0], cover: '', description: '', guide: '', videoUrl: '', sortOrder: 0 })
   Object.assign(errors, { title: '', authorName: '', category: '', description: '', guide: '' })
   formOpen.value = true
 }
@@ -221,8 +232,7 @@ function openEdit(item: AdminSkill) {
     return
   }
   editing.value = item
-  uploading.value = false
-  coverFile.value = null
+  resetMedia()
   const raw = rawItems.get(item.id) ?? {}
   clearLegacyPrompt.value = !String(raw.guide || '').trim() && Boolean(String(raw.prompt || '').trim())
   Object.assign(form, {
@@ -233,6 +243,7 @@ function openEdit(item: AdminSkill) {
     description: raw.description ?? '',
     guide: raw.guide || raw.prompt || '',
     videoUrl: raw.video_url ?? '',
+    sortOrder: Number(raw.sort_order) || 0,
   })
   Object.assign(errors, { title: '', authorName: '', category: '', description: '', guide: '' })
   formOpen.value = true
@@ -251,13 +262,19 @@ function clearCover() {
   coverFile.value = null
   form.cover = ''
 }
+function clearVideo() {
+  if (uploading.value || saving.value)
+    return
+  videoFile.value = null
+  form.videoUrl = ''
+}
 async function onCoverFile(value: File | File[] | null | undefined) {
+  if (uploading.value || saving.value)
+    return
   const file = Array.isArray(value) ? (value[0] ?? null) : (value ?? null)
   coverFile.value = file
-  if (!file) {
-    form.cover = ''
+  if (!file)
     return
-  }
   const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`
   if (!COVER_EXTS.includes(ext)) {
     coverFile.value = null
@@ -269,22 +286,68 @@ async function onCoverFile(value: File | File[] | null | undefined) {
     notify(t('skill.coverTooLarge'), 'error')
     return
   }
-  uploading.value = true
+  const ticket = mediaTicket
+  uploadingCover.value = true
   try {
-    form.cover = await uploadAssetFile(file)
+    const url = await uploadAssetFile(file)
+    if (ticket !== mediaTicket)
+      return
+    form.cover = url
     coverFile.value = null
     notify(t('common.coverUploaded'))
   }
   catch (error: any) {
+    if (ticket !== mediaTicket)
+      return
     coverFile.value = null
     notify(error?.message || t('common.uploadFail'), 'error')
   }
   finally {
-    uploading.value = false
+    if (ticket === mediaTicket)
+      uploadingCover.value = false
+  }
+}
+async function onVideoFile(value: File | File[] | null | undefined) {
+  if (uploading.value || saving.value)
+    return
+  const file = Array.isArray(value) ? (value[0] ?? null) : (value ?? null)
+  videoFile.value = file
+  if (!file)
+    return
+  const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`
+  if (!VIDEO_EXTS.includes(ext)) {
+    videoFile.value = null
+    notify(t('skill.videoTypeInvalid'), 'error')
+    return
+  }
+  if (file.size > VIDEO_MAX_BYTES) {
+    videoFile.value = null
+    notify(t('skill.videoTooLarge'), 'error')
+    return
+  }
+  const ticket = mediaTicket
+  uploadingVideo.value = true
+  try {
+    const url = await uploadAssetFile(file)
+    if (ticket !== mediaTicket)
+      return
+    form.videoUrl = url
+    videoFile.value = null
+    notify(t('skill.videoUploaded'))
+  }
+  catch (error: unknown) {
+    if (ticket !== mediaTicket)
+      return
+    videoFile.value = null
+    notify((error instanceof Error && error.message) || t('common.uploadFail'), 'error')
+  }
+  finally {
+    if (ticket === mediaTicket)
+      uploadingVideo.value = false
   }
 }
 async function submit() {
-  if (!validate() || uploading.value)
+  if (saving.value || uploading.value || !validate())
     return
   saving.value = true
   try {
@@ -296,6 +359,7 @@ async function submit() {
       description: form.description.trim(),
       guide: form.guide.trim(),
       video_url: form.videoUrl.trim(),
+      sort_order: Number(form.sortOrder) || 0,
       ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
     }
     const raw = editing.value
@@ -467,71 +531,63 @@ async function confirm() {
       </template>
     </div>
 
-    <UModal
+    <ManageEditorModal
       v-model:open="formOpen"
       :title="editing ? t('skill.editTitle') : t('skill.createTitle')"
-      :description="t('skill.coverHint')"
-      :ui="{ content: 'w-[min(96vw,42rem)]', body: 'space-y-5', footer: 'justify-end gap-2' }"
+      icon="i-lucide-sparkles"
+      :record="editing"
+      :saving="saving"
+      :uploading="uploading"
+      @save="submit"
     >
-      <template #body>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField :label="t('skill.name')" required :error="errors.title || undefined">
-            <UInput v-model="form.title" maxlength="80" :placeholder="t('skill.titlePh')" class="w-full" />
-          </UFormField>
-          <UFormField :label="t('skill.colAuthor')" required :error="errors.authorName || undefined">
-            <UInput v-model="form.authorName" maxlength="32" :placeholder="t('common.nameRequired')" class="w-full" />
-          </UFormField>
-        </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField :label="t('skill.name')" required :error="errors.title || undefined">
+          <UInput v-model="form.title" maxlength="80" :placeholder="t('skill.titlePh')" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('skill.colAuthor')" required :error="errors.authorName || undefined">
+          <UInput v-model="form.authorName" maxlength="32" :placeholder="t('common.nameRequired')" class="w-full" />
+        </UFormField>
         <UFormField :label="t('common.category')" required :error="errors.category || undefined">
           <ManageSelect v-model="form.category" :items="skillCategories.map(item => ({ label: item.name, value: item.name }))" value-key="value" class="w-full" />
         </UFormField>
-        <UFormField :label="t('skill.summary')" required :error="errors.description || undefined">
-          <UTextarea v-model="form.description" :rows="3" maxlength="500" :placeholder="t('skill.summaryPh')" class="w-full" />
+        <UFormField :label="t('common.sort')" :hint="t('common.sortHintDesc')">
+          <UInputNumber v-model="form.sortOrder" :step="1" :precision="0" :disabled="saving" class="w-full" />
         </UFormField>
-        <UFormField :label="t('skill.guide')" required :error="errors.guide || undefined" :help="t('skill.guideHelp')">
-          <UTextarea
-            v-model="form.guide"
-            :rows="12"
-            maxlength="30000"
-            :placeholder="t('skill.guidePh')"
-            class="w-full font-mono text-xs"
-          />
-        </UFormField>
-        <UFormField :label="t('skill.video')" :help="t('skill.videoHelp')">
-          <UInput v-model="form.videoUrl" maxlength="1000" :placeholder="t('skill.videoPh')" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('common.cover')">
-          <div v-if="coverPreviewUrl" class="relative aspect-video overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900">
-            <img :src="coverPreviewUrl" alt="" class="absolute inset-0 size-full object-cover">
-            <UButton
-              type="button"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              class="absolute right-2 top-2 z-10 bg-white/95 dark:bg-zinc-950/90"
-              :disabled="uploading"
-              @click="clearCover"
-            >
-              {{ t('common.clear') }}
-            </UButton>
-          </div>
-          <UFileUpload
-            v-else
-            :model-value="coverFile"
-            accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
-            :label="uploading ? t('common.uploading') : t('common.uploadCover')"
-            :description="t('skill.coverUploadHint')"
-            class="w-full min-h-40"
-            :disabled="uploading"
-            @update:model-value="onCoverFile"
-          />
-        </UFormField>
+      </div>
+      <UFormField :label="t('skill.summary')" required :hint="`${form.description.length} / 500`" :error="errors.description || undefined">
+        <UTextarea v-model="form.description" :rows="3" maxlength="500" :placeholder="t('skill.summaryPh')" class="w-full" />
+      </UFormField>
+      <UFormField :label="t('skill.guide')" required :hint="`${form.guide.length} / 30000`" :error="errors.guide || undefined" :help="t('skill.guideHelp')">
+        <UTextarea v-model="form.guide" :rows="9" maxlength="30000" :placeholder="t('skill.guidePh')" class="w-full" />
+      </UFormField>
+      <template #side>
+        <ManageMediaField
+          v-model="form.cover"
+          :label="t('common.cover')"
+          :file="coverFile"
+          :uploading="uploadingCover"
+          :disabled="saving || uploading"
+          :description="t('skill.coverUploadHint')"
+          :help="t('skill.coverHint')"
+          @select="onCoverFile"
+          @clear="clearCover"
+        />
+        <ManageMediaField
+          v-model="form.videoUrl"
+          video
+          :label="t('skill.video')"
+          :file="videoFile"
+          :uploading="uploadingVideo"
+          :disabled="saving || uploading"
+          :upload-label="t('skill.videoUploadLabel')"
+          :description="t('skill.videoUploadHint')"
+          :placeholder="t('skill.videoPh')"
+          :help="t('skill.videoHelp')"
+          @select="onVideoFile"
+          @clear="clearVideo"
+        />
       </template>
-      <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="saving || uploading" @click="() => { formOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" :loading="saving" :disabled="saving || uploading" @click="submit">{{ saving ? t('common.saving') : t('common.save') }}</UButton>
-      </template>
-    </UModal>
+    </ManageEditorModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
@@ -544,15 +600,23 @@ async function confirm() {
       <template v-else>{{ t('common.confirmNamed', { action: confirmAction === 'delete' ? t('common.delete') : (confirmItem?.status === 1 ? t('common.takeDown') : t('common.putOn')), name: confirmItem?.title }) }}</template>
     </ManageConfirmModal>
 
-    <UModal v-model:open="rejectOpen" :title="t('skill.review.rejectTitle')" :description="rejectItem?.title" :ui="{ content: 'w-[min(96vw,30rem)]', footer: 'justify-end gap-2' }">
+    <UModal
+      v-model:open="rejectOpen"
+      :description="rejectItem?.title"
+      :ui="{ content: 'manage-editor max-w-[30rem]', title: 'flex items-center gap-2.5 text-lg', footer: 'justify-end gap-2' }"
+    >
+      <template #title>
+        <UIcon name="i-lucide-message-square-warning" class="size-5 text-error" />
+        {{ t('skill.review.rejectTitle') }}
+      </template>
       <template #body>
-        <UFormField :label="t('skill.review.rejectReason')" required :error="rejectError || undefined">
+        <UFormField :label="t('skill.review.rejectReason')" :hint="`${rejectRemark.length} / 255`" required :error="rejectError || undefined">
           <UTextarea v-model="rejectRemark" :rows="4" maxlength="255" :placeholder="t('skill.review.rejectReasonPh')" class="w-full" />
         </UFormField>
       </template>
       <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="rejecting" @click="() => { rejectOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" color="error" :loading="rejecting" :disabled="rejecting" @click="submitReject">{{ rejecting ? t('common.processing') : t('skill.review.reject') }}</UButton>
+        <UButton type="button" color="neutral" variant="outline" class="h-11 px-4 sm:h-10" :disabled="rejecting" @click="rejectOpen = false">{{ t('common.cancel') }}</UButton>
+        <UButton type="button" color="error" class="h-11 px-5 sm:h-10" :loading="rejecting" :disabled="rejecting" @click="submitReject">{{ rejecting ? t('common.processing') : t('skill.review.reject') }}</UButton>
       </template>
     </UModal>
 

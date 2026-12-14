@@ -1,4 +1,11 @@
 {
+  "editor": {
+    "replace": "替換",
+    "previewFailed": "預覽載入失敗，請檢查網址或重新上傳",
+    "display": "展示設定",
+    "cycleRates": "付費週期折扣",
+    "teamSeats": "團隊席位"
+  },
   "meta": {
     "description": "EasyTV 管理後台：營運精選成片、Skill 模板、用戶與創作內容。"
   },
@@ -664,12 +671,17 @@
     "guidePh": "例如：先確認時長和畫幅，再輸出分鏡表。",
     "guideRequired": "請填寫技能指令",
     "video": "範例影片",
-    "videoHelp": "選填，公網可訪問的影片地址",
-    "videoPh": "https://",
+    "videoHelp": "選填，可上傳影片或填寫可公開存取的影片網址",
+    "videoPh": "或填寫影片網址：https://…",
+    "videoUploadLabel": "點擊或拖曳上傳示例影片",
+    "videoUploadHint": "mp4 / webm，不超過 50MB",
+    "videoTypeInvalid": "僅支援 mp4、webm 影片",
+    "videoTooLarge": "示例影片不能超過 50MB",
+    "videoUploaded": "示例影片上傳成功",
     "outputFormat": "輸出格式",
     "outputFormatHelp": "回答应产出什麼结构，以及關键字段。每條單独一行。",
     "outputOptional": "选填",
-    "coverUploadHint": "选填，建议 800×450；jpg / png / webp / gif，不超過 8MB",
+    "coverUploadHint": "選填，建議 800×450。支援 JPG、PNG、WebP 和 GIF，最大 8MB",
     "confirmDelete": "確認刪除模板",
     "categories": {
       "proFilm": "专业影视",
@@ -714,7 +726,11 @@
     "videoTooLarge": "背景影片不能超過 50MB",
     "videoUploaded": "背景影片上傳成功",
     "weightHint": "權重越大越靠前",
-    "confirmDelete": "確認刪除 Banner"
+    "confirmDelete": "確認刪除 Banner",
+    "startsAtHelp": "選填，留空表示立即生效，依目前本地時間設定",
+    "endsAtHelp": "選填，留空表示不限制結束時間",
+    "timeInvalid": "請選擇有效的開始或結束時間",
+    "rangeInvalid": "結束時間須晚於開始時間"
   },
   "user": {
     "pageTitle": "用戶列表",
@@ -1198,7 +1214,7 @@
     "bestValue": "设為超值檔",
     "bestValueHint": "前台會作為推荐积分包展示",
     "origin": "原价",
-    "promoTitle": "活动設定",
+    "promoTitle": "活動標題",
     "promoSubtitle": "例如：新會員立减 6.2 折",
     "promoRange": "起止時間",
     "promoDesc": "活动说明",
@@ -1273,7 +1289,10 @@
     "tier": "檔位",
     "pointsQty": "積分數量",
     "commonTier": "標為常用檔",
-    "confirmBody": "確定要{action}「{name}」嗎？"
+    "confirmBody": "確定要{action}「{name}」嗎？",
+    "teamSeatRate": "團隊席位折扣係數",
+    "teamSeatRateHint": "0.9 表示九折，1 表示不打折；適用於團隊套餐及加購價格",
+    "teamSeatRateInvalid": "團隊席位折扣係數須大於 0 且不超過 1"
   },
   "order": {
     "pageTitle": "儲值訂單",

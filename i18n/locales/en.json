@@ -1,4 +1,11 @@
 {
+  "editor": {
+    "replace": "Replace",
+    "previewFailed": "Preview unavailable. Check the URL or upload a new file.",
+    "display": "Display settings",
+    "cycleRates": "Billing cycle discounts",
+    "teamSeats": "Team seats"
+  },
   "meta": {
     "description": "EasyTV admin console for showcase films, Agent skills, users, and creative content."
   },
@@ -170,7 +177,7 @@
     "contentRequired": "Please enter content",
     "startAfterEnd": "Start time must be before end time",
     "sortHint": "Smaller numbers appear first",
-    "sortHintDesc": "Larger numbers appear first",
+    "sortHintDesc": "Highest first",
     "uploadCover": "Click or drop a cover image",
     "uploading": "Uploading…",
     "newWindow": "Open in new window",
@@ -664,8 +671,13 @@
     "guidePh": "For example: confirm duration and aspect ratio, then output a shot list.",
     "guideRequired": "Enter the instructions",
     "video": "Sample video",
-    "videoHelp": "Optional public video URL",
-    "videoPh": "https://",
+    "videoHelp": "Optional. Upload a video or enter a public video URL",
+    "videoPh": "Or paste a video URL",
+    "videoUploadLabel": "Click or drop an example video",
+    "videoUploadHint": "mp4 / webm, max 50MB",
+    "videoTypeInvalid": "Only mp4 and webm videos are supported",
+    "videoTooLarge": "Example video must be 50MB or smaller",
+    "videoUploaded": "Example video uploaded",
     "outputFormat": "Output format",
     "outputFormatHelp": "What structure the answer should produce, and the key fields. One item per line.",
     "outputOptional": "Optional",
@@ -714,7 +726,11 @@
     "videoTooLarge": "Background video must be 50MB or smaller",
     "videoUploaded": "Background video uploaded",
     "weightHint": "Larger weight appears first",
-    "confirmDelete": "Delete banner"
+    "confirmDelete": "Delete banner",
+    "startsAtHelp": "Optional. Leave blank to start immediately. Uses your local time",
+    "endsAtHelp": "Optional. Leave blank for no end time",
+    "timeInvalid": "Choose a valid start or end time",
+    "rangeInvalid": "End time must be after start time"
   },
   "user": {
     "pageTitle": "Users",
@@ -1175,7 +1191,7 @@
     "priceHint": "Price and entitlements show on the studio pricing page. Do not casually change tier codes.",
     "basic": "Basics",
     "codePh": "e.g. creator",
-    "sortHint": "Optional; smaller numbers appear first",
+    "sortHint": "Optional, lowest first",
     "featured": "Feature this tier",
     "featuredHint": "Studio highlights this plan",
     "priceLabel": "Price",
@@ -1198,7 +1214,7 @@
     "bestValue": "Mark as best value",
     "bestValueHint": "Studio highlights this pack",
     "origin": "List price",
-    "promoTitle": "Promo",
+    "promoTitle": "Promo title",
     "promoSubtitle": "e.g. New member 38% off",
     "promoRange": "Date range",
     "promoDesc": "Promo copy",
@@ -1273,7 +1289,10 @@
     "tier": "Tier",
     "pointsQty": "Points",
     "commonTier": "Mark as popular",
-    "confirmBody": "{action} “{name}”?"
+    "confirmBody": "{action} “{name}”?",
+    "teamSeatRate": "Team seat price multiplier",
+    "teamSeatRateHint": "0.9 gives 10% off; 1 gives no discount. Applies to team plans and add-ons",
+    "teamSeatRateInvalid": "Team seat multiplier must be greater than 0 and no more than 1"
   },
   "order": {
     "pageTitle": "Orders",

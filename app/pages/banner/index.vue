@@ -4,6 +4,7 @@ import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 import { adminBannerApi } from '~/api/content'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
 import { uploadAssetFile } from '~/api/asset'
+import { localInputToTs, tsToLocalInput } from '~/utils/datetime-input'
 
 const { t } = useI18n()
 // 新建 Banner 时按钮文案的缺省值：这是要入库的数据，固定值，不随界面语言变。
@@ -22,8 +23,8 @@ const draft = reactive({ title: '', status: '__all__' })
 const applied = ref({ ...draft })
 const formOpen = ref(false)
 const editing = ref<AdminBanner | null>(null)
-const form = reactive({ title: '', subtitle: '', tag: '', cover: '', videoUrl: '', linkUrl: '', cta: '', sortOrder: 0 })
-const errors = reactive({ title: '', linkUrl: '' })
+const form = reactive({ title: '', subtitle: '', tag: '', cover: '', videoUrl: '', linkUrl: '', cta: '', sortOrder: 0, startsAt: '', endsAt: '' })
+const errors = reactive({ title: '', linkUrl: '', range: '' })
 const saving = ref(false)
 const uploadingCover = ref(false)
 const uploadingVideo = ref(false)
@@ -33,8 +34,6 @@ const COVER_MAX_BYTES = 8 * 1024 * 1024
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024
 const COVER_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
 const VIDEO_EXTS = ['.mp4', '.webm']
-const coverPreview = computed(() => form.cover.trim() ? resolveMediaUrl(form.cover) : '')
-const videoPreview = computed(() => form.videoUrl.trim() ? resolveMediaUrl(form.videoUrl) : '')
 let coverTicket = 0
 let videoTicket = 0
 const confirmOpen = ref(false)
@@ -120,8 +119,8 @@ function fileExt(file: File) {
 function openCreate() {
   editing.value = null
   resetMedia()
-  Object.assign(form, { title: '', subtitle: '', tag: '', cover: '', videoUrl: '', linkUrl: '', cta: DEFAULT_CTA, sortOrder: rows.value.length })
-  Object.assign(errors, { title: '', linkUrl: '' })
+  Object.assign(form, { title: '', subtitle: '', tag: '', cover: '', videoUrl: '', linkUrl: '', cta: DEFAULT_CTA, sortOrder: rows.value.length, startsAt: '', endsAt: '' })
+  Object.assign(errors, { title: '', linkUrl: '', range: '' })
   formOpen.value = true
 }
 function openEdit(item: AdminBanner) {
@@ -137,15 +136,22 @@ function openEdit(item: AdminBanner) {
     linkUrl: item.linkUrl,
     cta: raw.cta ?? '',
     sortOrder: item.sortOrder,
+    startsAt: tsToLocalInput(Number(raw.starts_at) || 0),
+    endsAt: tsToLocalInput(Number(raw.ends_at) || 0),
   })
-  Object.assign(errors, { title: '', linkUrl: '' })
+  Object.assign(errors, { title: '', linkUrl: '', range: '' })
   formOpen.value = true
 }
 function validate() {
   errors.title = form.title.trim() ? '' : t('banner.titleRequired')
   const link = form.linkUrl.trim()
   errors.linkUrl = !link || /^https?:\/\/.+/i.test(link) || link.startsWith('/') ? '' : t('banner.linkInvalid')
-  return !errors.title && !errors.linkUrl
+  const starts = localInputToTs(form.startsAt)
+  const ends = localInputToTs(form.endsAt)
+  errors.range = (form.startsAt && starts <= 0) || (form.endsAt && ends <= 0)
+    ? t('banner.timeInvalid')
+    : starts && ends && ends <= starts ? t('banner.rangeInvalid') : ''
+  return !errors.title && !errors.linkUrl && !errors.range
 }
 function clearCover() {
   if (uploadingCover.value)
@@ -234,7 +240,7 @@ async function onVideoFile(value: File | File[] | null | undefined) {
   }
 }
 async function submit() {
-  if (uploadingCover.value || uploadingVideo.value || !validate())
+  if (saving.value || uploadingCover.value || uploadingVideo.value || !validate())
     return
   saving.value = true
   try {
@@ -247,6 +253,8 @@ async function submit() {
       link_url: form.linkUrl.trim(),
       cta: form.cta.trim(),
       sort_order: Number(form.sortOrder) || 0,
+      starts_at: localInputToTs(form.startsAt),
+      ends_at: localInputToTs(form.endsAt),
     }
     const raw = editing.value
       ? await adminBannerApi.update(editing.value.id, payload)
@@ -368,70 +376,77 @@ async function confirm() {
       </template>
     </div>
 
-    <UModal v-model:open="formOpen" :title="editing ? t('banner.editTitle') : t('banner.createTitle')" :ui="{ content: 'w-[min(96vw,40rem)]', footer: 'justify-end gap-2' }">
-      <template #body>
-        <div class="space-y-5">
-          <UFormField :label="t('common.title')" required :error="errors.title || undefined">
-            <UInput v-model="form.title" maxlength="40" :placeholder="t('banner.titlePh')" class="w-full" />
+    <ManageEditorModal
+      v-model:open="formOpen"
+      :title="editing ? t('banner.editTitle') : t('banner.createTitle')"
+      icon="i-lucide-panels-top-left"
+      :record="editing"
+      :saving="saving"
+      :uploading="uploadingCover || uploadingVideo"
+      @save="submit"
+    >
+      <UFormField :label="t('common.title')" required :error="errors.title || undefined">
+        <UInput v-model="form.title" maxlength="40" :placeholder="t('banner.titlePh')" class="w-full" />
+      </UFormField>
+      <UFormField :label="t('common.subtitle')" :hint="t('banner.subtitleHint')">
+        <UInput v-model="form.subtitle" maxlength="80" :placeholder="t('banner.subtitlePh')" class="w-full" />
+      </UFormField>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField :label="t('common.tag')">
+          <UInput v-model="form.tag" maxlength="20" :placeholder="t('banner.tagPh')" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('common.button')">
+          <UInput v-model="form.cta" maxlength="20" :placeholder="t('banner.buttonPh')" class="w-full" />
+        </UFormField>
+      </div>
+      <UFormField :label="t('common.jumpLink')" :hint="t('banner.linkHint')" :error="errors.linkUrl || undefined">
+        <UInput v-model="form.linkUrl" icon="i-lucide-link" placeholder="/showcase" class="w-full" />
+      </UFormField>
+      <section class="space-y-4 border-t border-default pt-4">
+        <h3 class="editor-section">
+          <UIcon name="i-lucide-calendar-clock" class="size-4 text-toned" />
+          {{ t('editor.display') }}
+        </h3>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <UFormField :label="t('common.startTime')" :help="t('banner.startsAtHelp')" :error="errors.range || undefined">
+            <UInput v-model="form.startsAt" type="datetime-local" :disabled="saving" class="w-full" />
           </UFormField>
-          <UFormField :label="t('common.jumpLink')" :hint="t('banner.linkHint')" :error="errors.linkUrl || undefined">
-            <UInput v-model="form.linkUrl" placeholder="https://studio.example.com" class="w-full" />
-          </UFormField>
-          <UFormField :label="t('common.subtitle')" :hint="t('banner.subtitleHint')">
-            <UInput v-model="form.subtitle" maxlength="80" :placeholder="t('banner.subtitlePh')" class="w-full" />
-          </UFormField>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('common.tag')">
-              <UInput v-model="form.tag" maxlength="20" :placeholder="t('banner.tagPh')" class="w-full" />
-            </UFormField>
-            <UFormField :label="t('common.button')">
-              <UInput v-model="form.cta" maxlength="20" :placeholder="t('banner.buttonPh')" class="w-full" />
-            </UFormField>
-          </div>
-          <UFormField :label="t('common.cover')">
-            <div v-if="coverPreview" class="relative">
-              <img :src="coverPreview" alt="" class="aspect-video w-full rounded-lg object-cover">
-              <UButton type="button" size="sm" color="neutral" class="absolute right-2 top-2 z-10" :disabled="uploadingCover" @click="clearCover">{{ t('common.clear') }}</UButton>
-            </div>
-            <UFileUpload
-              v-else
-              :model-value="coverFile"
-              accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
-              :label="uploadingCover ? t('common.uploading') : t('common.uploadCover')"
-              :description="t('banner.coverHint')"
-              class="w-full min-h-32"
-              :disabled="uploadingCover"
-              @update:model-value="onCoverFile"
-            />
-            <UInput v-model="form.cover" class="mt-2 w-full font-mono text-xs" :placeholder="t('common.pasteUrl')" />
-          </UFormField>
-          <UFormField :label="t('common.video')">
-            <div v-if="videoPreview" class="relative">
-              <video :src="videoPreview" class="aspect-video w-full rounded-lg bg-zinc-900 object-cover" muted playsinline controls />
-              <UButton type="button" size="sm" color="neutral" class="absolute right-2 top-2 z-10" :disabled="uploadingVideo" @click="clearVideo">{{ t('common.clear') }}</UButton>
-            </div>
-            <UFileUpload
-              v-else
-              :model-value="videoFile"
-              accept=".mp4,.webm,video/mp4,video/webm"
-              :label="uploadingVideo ? t('common.uploading') : t('banner.videoUploadLabel')"
-              :description="t('banner.videoHint')"
-              class="w-full min-h-32"
-              :disabled="uploadingVideo"
-              @update:model-value="onVideoFile"
-            />
-            <UInput v-model="form.videoUrl" class="mt-2 w-full font-mono text-xs" :placeholder="t('banner.videoUrlPh')" />
-          </UFormField>
-          <UFormField :label="t('common.sort')" :hint="t('banner.weightHint')">
-            <UInput v-model="form.sortOrder" type="number" class="w-full" />
+          <UFormField :label="t('common.endTime')" :help="t('banner.endsAtHelp')">
+            <UInput v-model="form.endsAt" type="datetime-local" :disabled="saving" class="w-full" />
           </UFormField>
         </div>
+        <UFormField :label="t('common.sort')" :hint="t('banner.weightHint')">
+          <UInput v-model="form.sortOrder" type="number" class="w-full" />
+        </UFormField>
+      </section>
+      <template #side>
+        <ManageMediaField
+          v-model="form.cover"
+          :label="t('common.cover')"
+          :file="coverFile"
+          :uploading="uploadingCover"
+          :disabled="saving || uploadingCover"
+          :description="t('banner.coverHint')"
+          :placeholder="t('common.pasteUrl')"
+          @select="onCoverFile"
+          @clear="clearCover"
+        />
+        <ManageMediaField
+          v-model="form.videoUrl"
+          video
+          muted
+          :label="t('common.video')"
+          :file="videoFile"
+          :uploading="uploadingVideo"
+          :disabled="saving || uploadingVideo"
+          :upload-label="t('banner.videoUploadLabel')"
+          :description="t('banner.videoHint')"
+          :placeholder="t('banner.videoUrlPh')"
+          @select="onVideoFile"
+          @clear="clearVideo"
+        />
       </template>
-      <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="saving || uploadingCover || uploadingVideo" @click="() => { formOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" :loading="saving" :disabled="saving || uploadingCover || uploadingVideo" @click="submit">{{ saving ? t('common.saving') : t('common.save') }}</UButton>
-      </template>
-    </UModal>
+    </ManageEditorModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { adminCategoryApi, adminWorkApi, formatUnix, isOk, parsePaged } from '~/api/creative'
+import { uploadAssetFile } from '~/api/asset'
 import type { AdminShowcase } from '~/types/easytv-admin'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
@@ -21,6 +22,11 @@ const editing = ref<AdminShowcase | null>(null)
 const form = reactive({ title: '', category: '', cover: '', sortOrder: 0 })
 const errors = reactive({ title: '' })
 const saving = ref(false)
+const uploading = ref(false)
+const coverFile = ref<File | null>(null)
+const COVER_MAX_BYTES = 8 * 1024 * 1024
+const COVER_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
+let coverTicket = 0
 const confirmOpen = ref(false)
 const confirmAction = ref<'status' | 'delete' | 'batch-status' | 'batch-remove'>('status')
 const confirmItem = ref<AdminShowcase | null>(null)
@@ -251,6 +257,9 @@ async function pick(item: AdminShowcase) {
 
 function openEdit(item: AdminShowcase) {
   editing.value = item
+  coverTicket += 1
+  uploading.value = false
+  coverFile.value = null
   const raw = raws.get(item.id) ?? {}
   Object.assign(form, { title: item.title, category: item.category, cover: raw.cover_url ?? '', sortOrder: item.sortOrder })
   errors.title = ''
@@ -262,8 +271,55 @@ function validate() {
   return !errors.title
 }
 
+function clearCover() {
+  if (saving.value || uploading.value)
+    return
+  coverFile.value = null
+  form.cover = ''
+}
+
+async function onCoverFile(value: File | File[] | null | undefined) {
+  if (saving.value || uploading.value)
+    return
+  const file = Array.isArray(value) ? (value[0] ?? null) : (value ?? null)
+  coverFile.value = file
+  if (!file)
+    return
+  const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`
+  if (!COVER_EXTS.includes(ext)) {
+    coverFile.value = null
+    notify(t('common.imageTypeOnly'), 'error')
+    return
+  }
+  if (file.size > COVER_MAX_BYTES) {
+    coverFile.value = null
+    notify(t('common.imageTooLarge', { n: 8 }), 'error')
+    return
+  }
+  const ticket = ++coverTicket
+  uploading.value = true
+  try {
+    const url = await uploadAssetFile(file)
+    if (ticket !== coverTicket)
+      return
+    form.cover = url
+    coverFile.value = null
+    notify(t('common.coverUploaded'))
+  }
+  catch (error: unknown) {
+    if (ticket !== coverTicket)
+      return
+    coverFile.value = null
+    notify((error instanceof Error && error.message) || t('common.uploadFail'), 'error')
+  }
+  finally {
+    if (ticket === coverTicket)
+      uploading.value = false
+  }
+}
+
 async function submit() {
-  if (!validate() || !editing.value)
+  if (saving.value || uploading.value || !validate() || !editing.value)
     return
   saving.value = true
   try {
@@ -480,17 +536,25 @@ async function confirm() {
 
     <UModal
       v-model:open="pickOpen"
-      :title="t('showcase.pickTitle')"
       :description="t('showcase.pickClickHint')"
-      :ui="{ content: 'w-[min(96vw,58rem)]', body: 'flex min-h-0 flex-col p-0 sm:p-0', footer: 'justify-between gap-2' }"
+      :ui="{
+        content: 'manage-editor w-[58rem] max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-3rem)]',
+        title: 'flex items-center gap-2.5 text-lg sm:text-xl',
+        body: 'flex min-h-0 flex-col p-0 sm:p-0',
+        footer: 'shrink-0 justify-between gap-2',
+      }"
     >
+      <template #title>
+        <UIcon name="i-lucide-clapperboard" class="size-5 text-primary" />
+        {{ t('showcase.pickTitle') }}
+      </template>
       <template #body>
-        <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-5 py-3 sm:px-6">
+        <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default bg-blue-50/50 px-4 py-3 sm:px-6 dark:bg-zinc-900">
           <UInput
             v-model="pickKeyword"
             icon="i-lucide-search"
             :placeholder="t('showcase.searchEnter')"
-            class="min-w-0 flex-1"
+            class="min-w-0 basis-full sm:flex-1"
             :ui="{ trailing: 'pe-1' }"
             @keyup.enter="loadPick"
           >
@@ -498,11 +562,11 @@ async function confirm() {
               <UButton type="button" color="neutral" variant="link" size="sm" icon="i-lucide-x" :aria-label="t('showcase.clearKeyword')" @click="clearPickKeyword" />
             </template>
           </UInput>
-          <ManageSelect v-model="pickCategory" :items="categoryItems" value-key="value" class="w-36" @update:model-value="loadPick" />
-          <UButton type="button" icon="i-lucide-search" :loading="pickLoading" @click="loadPick">{{ t('common.search') }}</UButton>
+          <ManageSelect v-model="pickCategory" :items="categoryItems" value-key="value" class="flex-1 sm:w-40 sm:flex-none" @update:model-value="loadPick" />
+          <UButton type="button" class="h-11 px-4 sm:h-10" :loading="pickLoading" @click="loadPick">{{ t('common.search') }}</UButton>
         </div>
 
-        <div ref="pickScrollEl" class="h-[min(62vh,38rem)] overflow-y-auto px-5 py-4 sm:px-6">
+        <div ref="pickScrollEl" class="h-[min(62vh,38rem)] overflow-y-auto px-4 py-4 sm:px-6">
           <div v-if="pickLoading" class="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div v-for="n in 6" :key="n" class="overflow-hidden rounded-xl ring-1 ring-default">
               <USkeleton class="aspect-video w-full rounded-none" />
@@ -527,15 +591,15 @@ async function confirm() {
                 v-for="item in pickRows"
                 :key="item.id"
                 type="button"
-                class="group overflow-hidden rounded-xl bg-default text-left ring-1 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed"
-                :class="isPicked(item) ? 'ring-success/60' : 'ring-default hover:-translate-y-0.5 hover:shadow-lg hover:ring-primary/60'"
+                class="group overflow-hidden rounded-xl bg-default text-left ring-1 transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed"
+                :class="isPicked(item) ? 'ring-success/60' : 'ring-default hover:ring-2 hover:ring-primary/60'"
                 :disabled="isPicked(item) || !!picking"
                 @click="pick(item)"
               >
                 <div class="relative aspect-video overflow-hidden bg-elevated">
                   <img :src="item.cover" alt="" loading="lazy" class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105">
-                  <span v-if="item.category" class="absolute left-2 top-2 rounded-md bg-zinc-950/60 px-1.5 py-0.5 text-[11px] text-white backdrop-blur-sm">{{ item.category }}</span>
-                  <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-zinc-950/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white backdrop-blur-sm">
+                  <span v-if="item.category" class="absolute left-2 top-2 rounded-md bg-zinc-950/75 px-1.5 py-0.5 text-xs text-white">{{ item.category }}</span>
+                  <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-zinc-950/75 px-1.5 py-0.5 text-xs tabular-nums text-white">
                     <UIcon name="i-lucide-heart" class="size-3" />{{ item.likes.toLocaleString() }}
                   </span>
 
@@ -546,7 +610,7 @@ async function confirm() {
                     <UIcon name="i-lucide-circle-check" class="mr-1.5 size-5" />{{ t('showcase.addedBadge') }}
                   </div>
                   <div v-else class="absolute inset-0 flex items-center justify-center bg-zinc-950/40 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                    <span class="flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-sm font-medium text-white shadow-lg">
+                    <span class="flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-sm font-medium text-inverted">
                       <UIcon name="i-lucide-plus" class="size-4" />{{ t('showcase.joinFeatured') }}
                     </span>
                   </div>
@@ -572,38 +636,49 @@ async function confirm() {
           <template v-if="pickedIds.length">{{ t('showcase.pickedNow', { n: pickedIds.length }) }}</template>
           <template v-else>{{ t('showcase.remainPick', { n: pickTotal }) }}</template>
         </p>
-        <UButton type="button" :color="pickedIds.length ? 'primary' : 'neutral'" :variant="pickedIds.length ? 'solid' : 'outline'" @click="() => { pickOpen = false }">
+        <UButton type="button" class="h-11 px-5 sm:h-10" :color="pickedIds.length ? 'primary' : 'neutral'" :variant="pickedIds.length ? 'solid' : 'outline'" @click="pickOpen = false">
           {{ pickedIds.length ? t('showcase.done') : t('common.close') }}
         </UButton>
       </template>
     </UModal>
 
-    <UModal v-model:open="formOpen" :title="t('showcase.editTitle')" :ui="{ content: 'w-[min(96vw,34rem)]', footer: 'justify-end gap-2' }">
-      <template #body>
-        <div class="space-y-5">
-          <UFormField :label="t('showcase.colTitle')" required :error="errors.title || undefined">
-            <UInput v-model="form.title" maxlength="40" :placeholder="t('showcase.titlePh')" class="w-full" />
-          </UFormField>
-          <UFormField :label="t('showcase.authorName')">
-            <UInput :model-value="editing?.authorName ?? ''" disabled class="w-full" />
-          </UFormField>
-          <UFormField :label="t('common.category')">
-            <ManageSelect v-model="form.category" :items="formCategoryItems" value-key="value" :placeholder="t('showcase.categoryPick')" class="w-full" />
-          </UFormField>
-          <UFormField :label="t('showcase.coverAddress')" :hint="t('showcase.coverHintEmpty')">
-            <UInput v-model="form.cover" placeholder="https://… /upload/…" class="w-full" />
-            <img :src="resolveMediaUrl(form.cover) || DEFAULT_WORK_COVER" alt="" class="mt-2 h-24 w-40 rounded object-cover">
-          </UFormField>
-          <UFormField :label="t('showcase.colWeight')" :hint="t('showcase.weightHint')">
-            <UInputNumber v-model="form.sortOrder" :min="0" class="w-full" />
-          </UFormField>
-        </div>
+    <ManageEditorModal
+      v-model:open="formOpen"
+      :title="t('showcase.editTitle')"
+      icon="i-lucide-clapperboard"
+      :record="editing"
+      :saving="saving"
+      :uploading="uploading"
+      compact
+      @save="submit"
+    >
+      <UFormField :label="t('showcase.colTitle')" required :error="errors.title || undefined">
+        <UInput v-model="form.title" maxlength="40" :placeholder="t('showcase.titlePh')" class="w-full" />
+      </UFormField>
+      <UFormField :label="t('showcase.authorName')">
+        <UInput :model-value="editing?.authorName ?? ''" icon="i-lucide-user-round" disabled class="w-full" />
+      </UFormField>
+      <UFormField :label="t('common.category')">
+        <ManageSelect v-model="form.category" :items="formCategoryItems" value-key="value" :placeholder="t('showcase.categoryPick')" class="w-full" />
+      </UFormField>
+      <UFormField :label="t('showcase.colWeight')" :hint="t('showcase.weightHint')">
+        <UInputNumber v-model="form.sortOrder" :min="0" class="w-full" />
+      </UFormField>
+      <template #side>
+        <ManageMediaField
+          v-model="form.cover"
+          :label="t('common.cover')"
+          :file="coverFile"
+          :uploading="uploading"
+          :disabled="saving || uploading"
+          :description="t('banner.coverHint')"
+          :placeholder="t('common.pasteUrl')"
+          :help="t('showcase.coverHintEmpty')"
+          @select="onCoverFile"
+          @clear="clearCover"
+        />
       </template>
-      <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="saving" @click="() => { formOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" :loading="saving" :disabled="saving" @click="submit">{{ saving ? t('common.saving') : t('common.save') }}</UButton>
-      </template>
-    </UModal>
+    </ManageEditorModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"

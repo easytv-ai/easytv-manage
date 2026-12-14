@@ -1,4 +1,11 @@
 {
+  "editor": {
+    "replace": "替换",
+    "previewFailed": "预览加载失败，请检查地址或重新上传",
+    "display": "展示设置",
+    "cycleRates": "付费周期折扣",
+    "teamSeats": "团队席位"
+  },
   "meta": {
     "description": "EasyTV 管理后台：运营精选成片、Skill 模板、用户与创作内容。"
   },
@@ -664,12 +671,17 @@
     "guidePh": "例如：先确认时长和画幅，再输出分镜表。",
     "guideRequired": "请填写技能指令",
     "video": "示例视频",
-    "videoHelp": "选填，公网可访问的视频地址",
-    "videoPh": "https://",
+    "videoHelp": "选填，可上传视频或填写公网可访问的视频地址",
+    "videoPh": "或填写视频地址：https://…",
+    "videoUploadLabel": "点击或拖拽上传示例视频",
+    "videoUploadHint": "mp4 / webm，不超过 50MB",
+    "videoTypeInvalid": "仅支持 mp4、webm 视频",
+    "videoTooLarge": "示例视频不能超过 50MB",
+    "videoUploaded": "示例视频上传成功",
     "outputFormat": "输出格式",
     "outputFormatHelp": "回答应产出什么结构，以及关键字段。每条单独一行。",
     "outputOptional": "选填",
-    "coverUploadHint": "选填，建议 800×450；jpg / png / webp / gif，不超过 8MB",
+    "coverUploadHint": "选填，建议 800×450。支持 JPG、PNG、WebP 和 GIF，最大 8MB",
     "confirmDelete": "确认删除模板",
     "categories": {
       "proFilm": "专业影视",
@@ -714,7 +726,11 @@
     "videoTooLarge": "背景视频不能超过 50MB",
     "videoUploaded": "背景视频上传成功",
     "weightHint": "权重越大越靠前",
-    "confirmDelete": "确认删除 Banner"
+    "confirmDelete": "确认删除 Banner",
+    "startsAtHelp": "选填，留空表示立即生效，按当前本地时间设置",
+    "endsAtHelp": "选填，留空表示不限制结束时间",
+    "timeInvalid": "请选择有效的开始或结束时间",
+    "rangeInvalid": "结束时间须晚于开始时间"
   },
   "user": {
     "pageTitle": "用户列表",
@@ -1198,7 +1214,7 @@
     "bestValue": "设为超值档",
     "bestValueHint": "前台会作为推荐积分包展示",
     "origin": "原价",
-    "promoTitle": "活动设置",
+    "promoTitle": "活动标题",
     "promoSubtitle": "例如：新会员立减 6.2 折",
     "promoRange": "起止时间",
     "promoDesc": "活动说明",
@@ -1273,7 +1289,10 @@
     "tier": "档位",
     "pointsQty": "积分数量",
     "commonTier": "标为常用档",
-    "confirmBody": "确定要{action}“{name}”吗？"
+    "confirmBody": "确定要{action}“{name}”吗？",
+    "teamSeatRate": "团队席位折扣系数",
+    "teamSeatRateHint": "0.9 表示九折，1 表示不打折；作用于团队套餐和加购价格",
+    "teamSeatRateInvalid": "团队席位折扣系数需大于 0 且不超过 1"
   },
   "order": {
     "pageTitle": "充值订单",

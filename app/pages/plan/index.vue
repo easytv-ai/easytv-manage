@@ -74,7 +74,7 @@ const promoForm = reactive<AdminPromoConfig>({
   bannerEnabled: false,
   bannerLink: '/pricing',
 })
-const promoErrors = reactive({ title: '', endsAt: '', yearRate: '', quarterRate: '', monthRate: '', teamSeatMin: '', teamSeatMax: '' })
+const promoErrors = reactive({ title: '', endsAt: '', yearRate: '', quarterRate: '', monthRate: '', teamSeatMin: '', teamSeatMax: '', teamSeatRate: '' })
 const promoSaving = ref(false)
 
 const confirmOpen = ref(false)
@@ -92,6 +92,32 @@ const tabItems = computed(() => [
   { label: t('common.tabPromo'), value: 'promo' },
 ])
 const dayItems = computed(() => pointsDayItems(t))
+
+function previewCount(value: string) {
+  const count = toPositiveInt(value)
+  return count ? count.toLocaleString(locale.value) : '—'
+}
+
+function previewPrice(current: string, original: string) {
+  const price = toPositiveNumber(current)
+  const origin = toPositiveNumber(original)
+  return { price, origin, discount: price ? formatDiscount(price, origin) : '' }
+}
+
+const planPreview = computed(() => ({
+  ...previewPrice(planForm.monthlyPrice, planForm.monthlyOrigin),
+  benefits: [
+    t('plan.monthlyLine', { n: previewCount(planForm.monthlyPoints) }),
+    t('plan.laneLine', { n: previewCount(planForm.concurrent) }),
+    t('plan.storageLine', { n: previewCount(planForm.storage) }),
+    t('plan.addonLine', { n: previewCount(planForm.addOnPoints), price: toPositiveNumber(planForm.addOnPrice) || '—' }),
+  ],
+}))
+
+const packPreview = computed(() => ({
+  ...previewPrice(packForm.memberPrice, packForm.origin),
+  benefits: [formatValidity(Number(packForm.days), t)],
+}))
 
 function formatDiscount(price: number, origin: number) {
   if (!origin || price >= origin)
@@ -340,6 +366,7 @@ function validatePromo() {
   promoErrors.monthRate = promoForm.monthRate > 0 && promoForm.monthRate <= 1 ? '' : t('plan.monthInvalid')
   promoErrors.teamSeatMin = promoForm.teamSeatMin >= 1 ? '' : t('plan.seatMinInvalid')
   promoErrors.teamSeatMax = promoForm.teamSeatMax >= promoForm.teamSeatMin ? '' : t('plan.maxSeatsInvalid')
+  promoErrors.teamSeatRate = promoForm.teamSeatRate > 0 && promoForm.teamSeatRate <= 1 ? '' : t('plan.teamSeatRateInvalid')
   return Object.values(promoErrors).every(item => !item)
 }
 
@@ -588,211 +615,252 @@ async function confirmChange() {
       </div>
     </template>
 
-    <UCard v-else variant="outline" class="dark:bg-zinc-950">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField :label="t('plan.promoTitle')" required :error="promoErrors.title || undefined">
-          <UInput v-model="promoForm.title" maxlength="40" :placeholder="t('plan.promoTitlePhAlt')" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.endTime')" required :error="promoErrors.endsAt || undefined">
-          <UInput v-model="promoForm.endsAt" type="datetime-local" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.promoDesc')" :hint="t('plan.promoDescHint')">
-          <UInput v-model="promoForm.subtitle" maxlength="80" :placeholder="t('plan.promoDescPh')" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.annualBadge')" :hint="t('common.optional')">
-          <UInput v-model="promoForm.yearOffLabel" maxlength="12" :placeholder="t('plan.annualBadgePh')" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.quarterBadge')" :hint="t('common.optional')">
-          <UInput v-model="promoForm.quarterOffLabel" maxlength="12" :placeholder="t('plan.upgradeBadgePh')" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.yearRateLabel')" required :hint="t('plan.yearRateHintAlt')" :error="promoErrors.yearRate || undefined">
-          <UInput v-model.number="promoForm.yearRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.quarterRateLabel')" required :error="promoErrors.quarterRate || undefined">
-          <UInput v-model.number="promoForm.quarterRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.monthRateLabel')" required :error="promoErrors.monthRate || undefined">
-          <UInput v-model.number="promoForm.monthRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.teamMin')" required :error="promoErrors.teamSeatMin || undefined">
-          <UInput v-model.number="promoForm.teamSeatMin" type="number" min="1" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('plan.teamMax')" required :error="promoErrors.teamSeatMax || undefined">
-          <UInput v-model.number="promoForm.teamSeatMax" type="number" min="1" class="w-full" />
-        </UFormField>
-        <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-          <UCheckbox v-model="promoForm.enabled" />
-          <span>{{ t('plan.enablePromo') }}</span>
-        </label>
-      </div>
-      <div class="mt-5 rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
-        <p class="mb-1 text-sm font-medium text-zinc-900 dark:text-white">{{ t('plan.countdownTitle') }}</p>
-        <p class="mb-4 text-xs text-zinc-500">{{ t('plan.countdownHint') }}</p>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-            <UCheckbox v-model="promoForm.bannerEnabled" />
-            <span>{{ t('plan.showBar') }}</span>
-          </label>
-          <UFormField :label="t('plan.ctaLink')" :hint="t('plan.ctaLinkHint')">
-            <UInput v-model="promoForm.bannerLink" maxlength="200" placeholder="/pricing" class="w-full" />
+    <UCard v-else variant="outline" class="manage-editor overflow-hidden dark:bg-zinc-950" :ui="{ body: 'p-0 sm:p-0' }">
+      <div class="grid lg:grid-cols-2">
+        <div class="min-w-0 space-y-4 p-4 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="editor-section">
+              <UIcon name="i-lucide-calendar-clock" class="size-5 text-primary" />
+              {{ t('plan.sitePromo') }}
+            </h3>
+            <USwitch v-model="promoForm.enabled" :label="t('plan.enablePromo')" />
+          </div>
+          <UFormField :label="t('plan.promoTitle')" required :error="promoErrors.title || undefined">
+            <UInput v-model="promoForm.title" maxlength="40" :placeholder="t('plan.promoTitlePhAlt')" class="w-full" />
+          </UFormField>
+          <UFormField :label="t('plan.promoDesc')" :hint="t('plan.promoDescHint')">
+            <UInput v-model="promoForm.subtitle" maxlength="80" :placeholder="t('plan.promoDescPh')" class="w-full" />
+          </UFormField>
+          <UFormField :label="t('plan.endTime')" required :error="promoErrors.endsAt || undefined">
+            <UInput v-model="promoForm.endsAt" type="datetime-local" class="w-full" />
+          </UFormField>
+          <div class="space-y-4 border-t border-default pt-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="editor-section">
+                <UIcon name="i-lucide-timer" class="size-5 text-primary" />
+                {{ t('plan.countdownTitle') }}
+              </h3>
+              <USwitch v-model="promoForm.bannerEnabled" :label="t('plan.showBar')" />
+            </div>
+            <p class="text-[13px] leading-5 text-muted">{{ t('plan.countdownHint') }}</p>
+            <UFormField :label="t('plan.ctaLink')" :hint="t('plan.ctaLinkHint')">
+              <UInput v-model="promoForm.bannerLink" maxlength="200" placeholder="/pricing" class="w-full" />
+            </UFormField>
+          </div>
+        </div>
+        <div class="min-w-0 space-y-4 border-t border-default bg-blue-50/50 p-4 sm:p-6 lg:border-s lg:border-t-0 dark:bg-zinc-900">
+          <h3 class="editor-section">
+            <UIcon name="i-lucide-percent" class="size-5 text-primary" />
+            {{ t('editor.cycleRates') }}
+          </h3>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField :label="t('plan.annualBadge')" :hint="t('common.optional')">
+              <UInput v-model="promoForm.yearOffLabel" maxlength="12" :placeholder="t('plan.annualBadgePh')" class="w-full" />
+            </UFormField>
+            <UFormField :label="t('plan.quarterBadge')" :hint="t('common.optional')">
+              <UInput v-model="promoForm.quarterOffLabel" maxlength="12" :placeholder="t('plan.upgradeBadgePh')" class="w-full" />
+            </UFormField>
+          </div>
+          <div class="grid grid-cols-3 gap-4">
+            <UFormField :label="t('plan.yearRateLabel')" required :error="promoErrors.yearRate || undefined">
+              <UInput v-model.number="promoForm.yearRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
+            </UFormField>
+            <UFormField :label="t('plan.quarterRateLabel')" required :error="promoErrors.quarterRate || undefined">
+              <UInput v-model.number="promoForm.quarterRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
+            </UFormField>
+            <UFormField :label="t('plan.monthRateLabel')" required :error="promoErrors.monthRate || undefined">
+              <UInput v-model.number="promoForm.monthRate" type="number" step="0.01" min="0.01" max="1" class="w-full" />
+            </UFormField>
+          </div>
+          <p class="text-[13px] leading-5 text-muted">{{ t('plan.yearRateHintAlt') }}</p>
+          <h3 class="editor-section border-t border-default pt-5">
+            <UIcon name="i-lucide-users" class="size-5 text-primary" />
+            {{ t('editor.teamSeats') }}
+          </h3>
+          <div class="grid grid-cols-2 gap-4">
+            <UFormField :label="t('plan.teamMin')" required :error="promoErrors.teamSeatMin || undefined">
+              <UInput v-model.number="promoForm.teamSeatMin" type="number" min="1" class="w-full" />
+            </UFormField>
+            <UFormField :label="t('plan.teamMax')" required :error="promoErrors.teamSeatMax || undefined">
+              <UInput v-model.number="promoForm.teamSeatMax" type="number" min="1" class="w-full" />
+            </UFormField>
+          </div>
+          <UFormField :label="t('plan.teamSeatRate')" required :help="t('plan.teamSeatRateHint')" :error="promoErrors.teamSeatRate || undefined">
+            <UInput v-model.number="promoForm.teamSeatRate" type="number" step="0.01" min="0.01" max="1" :disabled="promoSaving" class="w-full" />
           </UFormField>
         </div>
       </div>
-      <div class="mt-5">
-        <UButton type="button" :loading="promoSaving" :disabled="promoSaving" @click="submitPromo">
-          {{ promoSaving ? t('common.saving') : t('plan.savePromo') }}
-        </UButton>
-      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <UButton type="button" icon="i-lucide-check" class="min-h-10 px-5" :loading="promoSaving" :disabled="promoSaving" @click="submitPromo">
+            {{ promoSaving ? t('common.saving') : t('plan.savePromo') }}
+          </UButton>
+        </div>
+      </template>
     </UCard>
 
-    <UModal
+    <ManageEditorModal
       v-model:open="planOpen"
       :title="editingPlan ? t('plan.editPlan') : t('plan.createPlanTitle')"
-      :description="t('plan.modalDesc')"
-      :ui="{ content: 'w-[min(96vw,40rem)]', body: 'space-y-6', footer: 'justify-end gap-2' }"
+      icon="i-lucide-layers"
+      :record="editingPlan"
+      :saving="planSaving"
+      @save="submitPlan"
     >
-      <template #body>
-        <section class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-zinc-400">{{ t('plan.basic') }}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('plan.planName')" required :error="planErrors.name || undefined">
-              <UInput v-model="planForm.name" maxlength="12" :placeholder="t('plan.planNamePh')" class="w-full" />
-            </UFormField>
-            <UFormField :label="t('common.sort')" :hint="t('plan.sortHint')">
-              <UInput v-model="planForm.sortOrder" type="number" class="w-full" />
-            </UFormField>
-          </div>
-          <div class="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-800" @click="planForm.featured = !planForm.featured">
-            <div>
-              <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ t('plan.featured') }}</p>
-              <p class="mt-0.5 text-xs text-zinc-500">{{ t('plan.featuredHint') }}</p>
-            </div>
-            <USwitch :model-value="planForm.featured" @click.stop @update:model-value="planForm.featured = $event" />
-          </div>
-        </section>
-
-        <section class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-zinc-400">{{ t('plan.priceSection') }}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('plan.currentPrice')" required :error="planErrors.monthlyPrice || undefined">
-              <UInput v-model="planForm.monthlyPrice" type="number" min="1" placeholder="259" class="w-full">
-                <template #leading>
-                  <span class="text-sm text-zinc-400">¥</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.originPriceMonth')" required :error="planErrors.monthlyOrigin || undefined">
-              <UInput v-model="planForm.monthlyOrigin" type="number" min="1" placeholder="399" class="w-full">
-                <template #leading>
-                  <span class="text-sm text-zinc-400">¥</span>
-                </template>
-              </UInput>
-            </UFormField>
-          </div>
-        </section>
-
-        <section class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-zinc-400">{{ t('plan.entitlements') }}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('plan.monthlyPoints')" required :error="planErrors.monthlyPoints || undefined">
-              <UInput v-model="planForm.monthlyPoints" type="number" min="1" placeholder="1800" class="w-full">
-                <template #trailing>
-                  <span class="text-sm text-zinc-400">{{ t('common.points') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.concurrentLabel')" required :error="planErrors.concurrent || undefined">
-              <UInput v-model="planForm.concurrent" type="number" min="1" placeholder="10" class="w-full">
-                <template #trailing>
-                  <span class="text-sm text-zinc-400">{{ t('plan.lane') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.addonPoints')" required :error="planErrors.addOnPoints || undefined">
-              <UInput v-model="planForm.addOnPoints" type="number" min="1" placeholder="800" class="w-full">
-                <template #trailing>
-                  <span class="text-sm text-zinc-400">{{ t('common.points') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.addonPrice')" required :error="planErrors.addOnPrice || undefined">
-              <UInput v-model="planForm.addOnPrice" type="number" min="1" placeholder="69" class="w-full">
-                <template #leading>
-                  <span class="text-sm text-zinc-400">¥</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.storageLabel')" required :error="planErrors.storage || undefined" class="sm:col-span-2">
-              <UInput v-model="planForm.storage" type="number" min="1" placeholder="50" class="w-full">
-                <template #trailing>
-                  <span class="text-sm text-zinc-400">GB</span>
-                </template>
-              </UInput>
-            </UFormField>
-          </div>
-        </section>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField :label="t('plan.planName')" required :error="planErrors.name || undefined">
+          <UInput v-model="planForm.name" maxlength="12" :placeholder="t('plan.planNamePh')" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('common.sort')" :hint="t('plan.sortHint')">
+          <UInput v-model="planForm.sortOrder" type="number" class="w-full" />
+        </UFormField>
+      </div>
+      <section class="space-y-4 border-t border-default pt-4">
+        <h3 class="editor-section">
+          <UIcon name="i-lucide-tag" class="size-4 text-toned" />
+          {{ t('plan.priceSection') }}
+        </h3>
+        <div class="grid grid-cols-2 gap-4">
+          <UFormField :label="t('plan.currentPrice')" required :error="planErrors.monthlyPrice || undefined">
+            <UInput v-model="planForm.monthlyPrice" type="number" min="1" placeholder="259" class="w-full">
+              <template #leading>
+                <span class="text-sm text-muted">¥</span>
+              </template>
+            </UInput>
+          </UFormField>
+          <UFormField :label="t('plan.originPriceMonth')" required :error="planErrors.monthlyOrigin || undefined">
+            <UInput v-model="planForm.monthlyOrigin" type="number" min="1" placeholder="399" class="w-full">
+              <template #leading>
+                <span class="text-sm text-muted">¥</span>
+              </template>
+            </UInput>
+          </UFormField>
+        </div>
+      </section>
+      <section class="space-y-4 border-t border-default pt-4">
+        <h3 class="editor-section">
+          <UIcon name="i-lucide-list-checks" class="size-4 text-toned" />
+          {{ t('plan.entitlements') }}
+        </h3>
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          <UFormField :label="t('plan.monthlyPoints')" class="col-span-2 lg:col-span-1" required :error="planErrors.monthlyPoints || undefined">
+            <UInput v-model="planForm.monthlyPoints" type="number" min="1" placeholder="1800" class="w-full">
+              <template #trailing>
+                <span class="text-sm text-muted">{{ t('common.points') }}</span>
+              </template>
+            </UInput>
+          </UFormField>
+          <UFormField :label="t('plan.concurrentLabel')" required :error="planErrors.concurrent || undefined">
+            <UInput v-model="planForm.concurrent" type="number" min="1" placeholder="10" class="w-full">
+              <template #trailing>
+                <span class="text-sm text-muted">{{ t('plan.lane') }}</span>
+              </template>
+            </UInput>
+          </UFormField>
+          <UFormField :label="t('plan.storageLabel')" required :error="planErrors.storage || undefined">
+            <UInput v-model="planForm.storage" type="number" min="1" placeholder="50" class="w-full">
+              <template #trailing>
+                <span class="text-sm text-muted">GB</span>
+              </template>
+            </UInput>
+          </UFormField>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <UFormField :label="t('plan.addonPoints')" required :error="planErrors.addOnPoints || undefined">
+            <UInput v-model="planForm.addOnPoints" type="number" min="1" placeholder="800" class="w-full">
+              <template #trailing>
+                <span class="text-sm text-muted">{{ t('common.points') }}</span>
+              </template>
+            </UInput>
+          </UFormField>
+          <UFormField :label="t('plan.addonPrice')" required :error="planErrors.addOnPrice || undefined">
+            <UInput v-model="planForm.addOnPrice" type="number" min="1" placeholder="69" class="w-full">
+              <template #leading>
+                <span class="text-sm text-muted">¥</span>
+              </template>
+            </UInput>
+          </UFormField>
+        </div>
+      </section>
+      <template #side>
+        <ManagePricePreview
+          v-model:featured="planForm.featured"
+          :title="planForm.name.trim() || t('plan.planName')"
+          v-bind="planPreview"
+          :unit="t('plan.perMonthSlash')"
+          :badge="t('plan.recommend')"
+          :feature-label="t('plan.featured')"
+          :feature-hint="t('plan.featuredHint')"
+          :disabled="planSaving"
+        />
+        <p class="text-[13px] leading-5 text-muted">{{ t('plan.modalDesc') }}</p>
       </template>
-      <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="planSaving" @click="() => { planOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" :loading="planSaving" :disabled="planSaving" @click="submitPlan">{{ planSaving ? t('common.saving') : t('common.save') }}</UButton>
-      </template>
-    </UModal>
+    </ManageEditorModal>
 
-    <UModal
+    <ManageEditorModal
       v-model:open="packOpen"
       :title="editingPack ? t('plan.editPack') : t('plan.createPack')"
-      :description="t('plan.packDesc')"
-      :ui="{ content: 'w-[min(96vw,36rem)]', body: 'space-y-6', footer: 'justify-end gap-2' }"
+      icon="i-lucide-coins"
+      :record="editingPack"
+      :saving="packSaving"
+      compact
+      @save="submitPack"
     >
-      <template #body>
-        <section class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-zinc-400">{{ t('plan.tier') }}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('plan.pointsQty')" required :error="packErrors.points || undefined">
-              <UInput v-model="packForm.points" type="number" min="1" placeholder="6000" class="w-full">
-                <template #trailing>
-                  <span class="text-sm text-zinc-400">{{ t('common.points') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.validDays')" required>
-              <ManageSelect v-model="packForm.days" :items="dayItems" value-key="value" class="w-full" />
-            </UFormField>
-          </div>
-          <div class="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-800" @click="packForm.featured = !packForm.featured">
-            <div>
-              <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ t('plan.commonTier') }}</p>
-              <p class="mt-0.5 text-xs text-zinc-500">{{ t('plan.bestValueHint') }}</p>
-            </div>
-            <USwitch :model-value="packForm.featured" @click.stop @update:model-value="packForm.featured = $event" />
-          </div>
-        </section>
-
-        <section class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-zinc-400">{{ t('plan.priceSection') }}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('plan.memberPriceShort')" required :error="packErrors.memberPrice || undefined">
-              <UInput v-model="packForm.memberPrice" type="number" min="1" placeholder="199" class="w-full">
-                <template #leading>
-                  <span class="text-sm text-zinc-400">¥</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField :label="t('plan.origin')" required :error="packErrors.origin || undefined">
-              <UInput v-model="packForm.origin" type="number" min="1" placeholder="299" class="w-full">
-                <template #leading>
-                  <span class="text-sm text-zinc-400">¥</span>
-                </template>
-              </UInput>
-            </UFormField>
-          </div>
-        </section>
+      <h3 class="editor-section">
+        <UIcon name="i-lucide-layers" class="size-4 text-toned" />
+        {{ t('plan.tier') }}
+      </h3>
+      <div class="grid grid-cols-2 gap-4">
+        <UFormField :label="t('plan.pointsQty')" required :error="packErrors.points || undefined">
+          <UInput v-model="packForm.points" type="number" min="1" placeholder="6000" class="w-full">
+            <template #trailing>
+              <span class="text-sm text-muted">{{ t('common.points') }}</span>
+            </template>
+          </UInput>
+        </UFormField>
+        <UFormField :label="t('plan.validDays')" required>
+          <ManageSelect v-model="packForm.days" :items="dayItems" value-key="value" class="w-full" />
+        </UFormField>
+      </div>
+      <UFormField :label="t('common.sort')" :hint="t('plan.sortHint')">
+        <UInput v-model="packForm.sortOrder" type="number" step="1" :disabled="packSaving" class="w-full" />
+      </UFormField>
+      <section class="space-y-4 border-t border-default pt-4">
+        <h3 class="editor-section">
+          <UIcon name="i-lucide-tag" class="size-4 text-toned" />
+          {{ t('plan.priceSection') }}
+        </h3>
+        <div class="grid grid-cols-2 gap-4">
+          <UFormField :label="t('plan.memberPriceShort')" required :error="packErrors.memberPrice || undefined">
+            <UInput v-model="packForm.memberPrice" type="number" min="1" placeholder="199" class="w-full">
+              <template #leading>
+                <span class="text-sm text-muted">¥</span>
+              </template>
+            </UInput>
+          </UFormField>
+          <UFormField :label="t('plan.origin')" required :error="packErrors.origin || undefined">
+            <UInput v-model="packForm.origin" type="number" min="1" placeholder="299" class="w-full">
+              <template #leading>
+                <span class="text-sm text-muted">¥</span>
+              </template>
+            </UInput>
+          </UFormField>
+        </div>
+      </section>
+      <template #side>
+        <ManagePricePreview
+          v-model:featured="packForm.featured"
+          :title="t('plan.pointsTitle', { n: previewCount(packForm.points) })"
+          v-bind="packPreview"
+          :unit="t('plan.memberPriceShort')"
+          :badge="t('plan.commonBadge')"
+          :feature-label="t('plan.commonTier')"
+          :feature-hint="t('plan.bestValueHint')"
+          :disabled="packSaving"
+        />
+        <p class="text-[13px] leading-5 text-muted">{{ t('plan.packDesc') }}</p>
       </template>
-      <template #footer>
-        <UButton type="button" color="neutral" variant="outline" :disabled="packSaving" @click="() => { packOpen = false }">{{ t('common.cancel') }}</UButton>
-        <UButton type="button" :loading="packSaving" :disabled="packSaving" @click="submitPack">{{ packSaving ? t('common.saving') : t('common.save') }}</UButton>
-      </template>
-    </UModal>
+    </ManageEditorModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
