@@ -41,7 +41,7 @@ const selectedRows = computed(() => pageRows.value.filter(item => selectedSet.va
 const selectedOnShelf = computed(() => selectedRows.value.filter(item => item.status === 1))
 const DRAFT_DEFAULT = { title: '', status: '__all__', lang: SELECT_ITEM_ALL }
 const API = adminWorkApi
-const LANGS = ['zh', 'en', 'ja', 'ko', 'es', 'fr'] as const
+const LANGS = ['zh', 'en', 'ja', 'fr', 'vi', 'ru', 'ko', 'es'] as const
 const langItems = computed(() => [
   { label: t('work.langAll'), value: SELECT_ITEM_ALL },
   ...LANGS.map(code => ({ label: t(`work.lang.${code}`), value: code })),

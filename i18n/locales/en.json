@@ -846,7 +846,9 @@
       "ja": "Japanese",
       "ko": "Korean",
       "es": "Spanish",
-      "fr": "French"
+      "fr": "French",
+      "vi": "Vietnamese",
+      "ru": "Russian"
     },
     "loadFail": "Failed to load works",
     "titleRequired": "Please enter a title",
