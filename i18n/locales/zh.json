@@ -598,7 +598,7 @@
   "skill": {
     "pageTitle": "技能",
     "title": "技能",
-    "description": "默认只看官方技能。用户私有技能不能编辑内容，只能下架。",
+    "description": "官方技能直接进技能广场。用户技能只有审核状态为「已上架」才会出现在广场；创建时的「已上架」只表示作者自己能用。",
     "name": "技能名称",
     "summary": "技能简介",
     "summaryPh": "说明适用场景、输入条件和最终产出",
@@ -660,6 +660,7 @@
     "deleted": "模板已删除",
     "offShelf": "模板已下架",
     "onShelf": "Skill 模板已上架",
+    "notInPlaza": "未进广场",
     "colSource": "来源",
     "colAuthor": "作者名称",
     "editTitle": "编辑技能",

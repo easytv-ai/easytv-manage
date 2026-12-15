@@ -15,7 +15,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminSkill[]>([])
-const draft = reactive({ title: '', category: '__all__', status: '__all__', source: 'official', reviewStatus: '__all__' })
+const draft = reactive({ title: '', category: '__all__', status: '__all__', source: '__all__', reviewStatus: '__all__' })
 const applied = ref({ ...draft })
 /** all 模板管理；pending 待审核队列（固定 source=user + review_status=1） */
 const tab = ref<'all' | 'pending'>('all')
@@ -82,6 +82,7 @@ const statusItems = computed(() => [
   { label: t('common.offShelf'), value: '2' },
 ])
 const sourceItems = computed(() => [
+  { label: t('common.allSources'), value: '__all__' },
   { label: t('common.official'), value: 'official' },
   { label: t('common.userPrivate'), value: 'user' },
 ])
@@ -173,7 +174,7 @@ function search() {
   void fetchList(`s-${Date.now()}`)
 }
 function reset() {
-  Object.assign(draft, { title: '', category: '__all__', status: '__all__', source: 'official', reviewStatus: '__all__' })
+  Object.assign(draft, { title: '', category: '__all__', status: '__all__', source: '__all__', reviewStatus: '__all__' })
   search()
 }
 watch(tab, () => {
@@ -233,6 +234,27 @@ function requestUnpublish(target: { id: number, title: string }) {
 }
 function isPrivate(item: AdminSkill) {
   return item.userId > 0
+}
+
+/** 官方看上下架；用户技能只有审过才算进广场，创建时 status=1 不等于广场已上架。 */
+function shelfLabel(item: AdminSkill) {
+  if (!isPrivate(item))
+    return item.status === 1 ? t('common.onShelf') : t('common.offShelf')
+  if (item.reviewStatus === 2 && item.status === 1)
+    return t('common.onShelf')
+  if (item.status === 2)
+    return t('common.offShelf')
+  return t('skill.notInPlaza')
+}
+
+function shelfColor(item: AdminSkill) {
+  if (!isPrivate(item))
+    return item.status === 1 ? 'success' : 'neutral'
+  if (item.reviewStatus === 2 && item.status === 1)
+    return 'success'
+  if (item.status === 2)
+    return 'neutral'
+  return 'neutral'
 }
 function resetMedia() {
   mediaTicket += 1
@@ -516,7 +538,7 @@ async function confirm() {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.uses.toLocaleString() }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.graphNodes > 0 ? item.graphNodes : '—' }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
-                  <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.onShelf') : t('common.offShelf') }}</UBadge>
+                  <UBadge :color="shelfColor(item)" variant="subtle">{{ shelfLabel(item) }}</UBadge>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <template v-if="isPrivate(item)">

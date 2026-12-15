@@ -598,7 +598,7 @@
   "skill": {
     "pageTitle": "Skills",
     "title": "Skills",
-    "description": "Official skills are shown by default. Private user skills cannot be edited, only unpublished.",
+    "description": "Official skills go to the plaza immediately. User skills appear there only when review status is Listed; “Published” at creation just means the author can use it.",
     "name": "Skill name",
     "summary": "Summary",
     "summaryPh": "When to use it, what it needs, and what it delivers",
@@ -660,6 +660,7 @@
     "deleted": "Template deleted",
     "offShelf": "Template unpublished",
     "onShelf": "Skill published",
+    "notInPlaza": "Not in plaza",
     "colSource": "Source",
     "colAuthor": "Author",
     "editTitle": "Edit skill",
