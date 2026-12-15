@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { adminSkillApi, formatUnix, isOk, parsePaged } from '~/api/creative'
+import { adminCategoryApi, adminSkillApi, formatUnix, isOk, parsePaged } from '~/api/creative'
 import { uploadAssetFile } from '~/api/asset'
 import type { AdminSkill } from '~/types/easytv-admin'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
@@ -64,13 +64,18 @@ const rejectRemark = ref('')
 const rejectError = ref('')
 const rejecting = ref(false)
 
-/** 分类：与创作台 Agent 页标签一致（后续可迁到分类表） */
-const SKILL_CATEGORIES = ['专业影视', '商业广告', '短剧漫剧', '动漫游戏', '音乐MV', '自媒体创作', '通用技能', '发现']
-const skillCategories = computed(() => SKILL_CATEGORIES.map(name => ({ name })))
+const skillCategories = ref<string[]>([])
+const categoryOptions = computed(() => skillCategories.value.map(name => ({ label: name, value: name })))
 const categoryItems = computed(() => [
   { label: t('common.allCategories'), value: '__all__' },
-  ...SKILL_CATEGORIES.map(name => ({ label: name, value: name })),
+  ...categoryOptions.value,
 ])
+const formCategoryItems = computed(() => {
+  const current = editing.value?.category
+  if (current && !skillCategories.value.includes(current))
+    return [{ label: current, value: current }, ...categoryOptions.value]
+  return categoryOptions.value
+})
 const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('common.onShelf'), value: '1' },
@@ -137,7 +142,25 @@ const fetchList = useClientListFetch(async () => {
   }
 })
 
-onMounted(() => void fetchList())
+async function loadCategories() {
+  try {
+    const raw = await adminCategoryApi.list({ scope: 'skill', status: 1 })
+    const parsed = parsePaged<{ name: string }>(raw)
+    if (!parsed) {
+      notify(raw?.message || t('category.loadFail'), 'error')
+      return
+    }
+    skillCategories.value = parsed.items.map(item => item.name)
+  }
+  catch {
+    notify(t('category.loadFail'), 'error')
+  }
+}
+
+onMounted(() => {
+  void loadCategories()
+  void fetchList()
+})
 watch([page, pageSize], ([, size], [, prevSize]) => {
   if (size !== prevSize)
     page.value = 1
@@ -222,7 +245,7 @@ function openCreate() {
   editing.value = null
   resetMedia()
   clearLegacyPrompt.value = false
-  Object.assign(form, { title: '', authorName: '', category: SKILL_CATEGORIES[0], cover: '', description: '', guide: '', videoUrl: '', sortOrder: 0 })
+  Object.assign(form, { title: '', authorName: '', category: skillCategories.value[0] ?? '', cover: '', description: '', guide: '', videoUrl: '', sortOrder: 0 })
   Object.assign(errors, { title: '', authorName: '', category: '', description: '', guide: '' })
   formOpen.value = true
 }
@@ -548,7 +571,7 @@ async function confirm() {
           <UInput v-model="form.authorName" maxlength="32" :placeholder="t('common.nameRequired')" class="w-full" />
         </UFormField>
         <UFormField :label="t('common.category')" required :error="errors.category || undefined">
-          <ManageSelect v-model="form.category" :items="skillCategories.map(item => ({ label: item.name, value: item.name }))" value-key="value" class="w-full" />
+          <ManageSelect v-model="form.category" :items="formCategoryItems" value-key="value" class="w-full" />
         </UFormField>
         <UFormField :label="t('common.sort')" :hint="t('common.sortHintDesc')">
           <UInputNumber v-model="form.sortOrder" :step="1" :precision="0" :disabled="saving" class="w-full" />
