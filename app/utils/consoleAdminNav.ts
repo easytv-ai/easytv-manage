@@ -77,7 +77,6 @@ export const CONSOLE_ADMIN_NAV_GROUPS: ConsoleNavGroup[] = [
     titleKey: 'console.nav.groupOps',
     icon: 'i-lucide-megaphone',
     links: [
-      { to: '/industry', labelKey: 'console.nav.industry' },
       { to: '/category', labelKey: 'console.nav.category' },
       { to: '/prompt', labelKey: 'console.nav.prompt' },
       { to: '/style', labelKey: 'console.nav.style' },

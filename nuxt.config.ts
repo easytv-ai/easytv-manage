@@ -9,7 +9,6 @@ const prerenderPaths = [
   '/work',
   '/showcase',
   '/skill',
-  '/industry',
   '/banner',
   '/community-audit',
   '/ugc',
