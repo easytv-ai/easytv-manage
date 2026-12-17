@@ -2387,7 +2387,7 @@
   },
   "prompt": {
     "publicLibrary": "公開提示詞",
-    "privateHint": "使用者的私人提示詞僅供檢視。檢視正文會記入稽核紀錄。",
+    "privateHint": "使用者私人提示詞僅供查看。查看內文和圖片會記錄到稽核日誌。",
     "updateTime": "更新時間",
     "invalidUserId": "請輸入有效的使用者 ID",
     "pageTitle": "提示詞庫",

@@ -2387,7 +2387,7 @@
   },
   "prompt": {
     "publicLibrary": "Public prompts",
-    "privateHint": "User prompts are read-only. Opening a prompt’s full text is recorded in the audit log.",
+    "privateHint": "Personal prompts are read-only. Viewing text and images is recorded in the audit log.",
     "updateTime": "Updated",
     "invalidUserId": "Enter a valid user ID.",
     "pageTitle": "Prompt Library",

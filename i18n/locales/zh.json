@@ -2387,7 +2387,7 @@
   },
   "prompt": {
     "publicLibrary": "公共提示词",
-    "privateHint": "用户私有提示词仅供查看。查看正文会记录到审计日志。",
+    "privateHint": "用户私有提示词仅供查看。查看正文和配图会记录到审计日志。",
     "updateTime": "更新时间",
     "invalidUserId": "请输入有效的用户 ID",
     "pageTitle": "提示词库",

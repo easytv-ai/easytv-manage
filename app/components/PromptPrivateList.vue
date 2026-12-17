@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resolveMediaUrl } from '~/utils/media'
 import { adminUserPromptApi, formatUnix, isOk, parsePaged } from '~/api/creative'
 
 type PrivatePrompt = {
@@ -7,6 +8,9 @@ type PrivatePrompt = {
   author_nickname: string
   title: string
   tags: string[]
+  category?: string
+  cover_url?: string
+  result_url?: string
   created_at: number
   updated_at: number
 }
@@ -95,7 +99,15 @@ async function openDetail(item: PrivatePrompt) {
     notify(raw?.message || t('prompt.loadFail'), 'error')
     return
   }
-  selected.value = { ...item, title: raw.data.title, tags: raw.data.tags, updated_at: raw.data.updated_at }
+  selected.value = {
+    ...item,
+    title: raw.data.title,
+    tags: raw.data.tags,
+    updated_at: raw.data.updated_at,
+    category: raw.data.category,
+    cover_url: raw.data.cover_url,
+    result_url: raw.data.result_url,
+  }
   content.value = raw.data.content
 }
 
@@ -115,7 +127,7 @@ onBeforeUnmount(() => {
 <template>
   <ManageFilterBar @search="search" @reset="reset">
     <ManageFilterField :label="t('common.keyword')">
-      <UInput v-model="draft.keyword" icon="i-lucide-search" :placeholder="t('prompt.keywordPh')" class="w-full" @keyup.enter="search" />
+      <UInput v-model="draft.keyword" icon="i-lucide-search" :placeholder="t('common.title')" class="w-full" @keyup.enter="search" />
     </ManageFilterField>
     <ManageFilterField :label="t('common.tag')">
       <UInput v-model="draft.tag" :placeholder="t('prompt.tagPh')" class="w-full" @keyup.enter="search" />
@@ -177,7 +189,18 @@ onBeforeUnmount(() => {
       <div v-else-if="selected" class="space-y-5">
         <div class="flex flex-wrap gap-2">
           <UBadge color="warning" variant="subtle">{{ t('common.userPrivate') }}</UBadge>
+          <UBadge v-if="selected.category" color="neutral" variant="outline">{{ selected.category }}</UBadge>
           <UBadge v-for="tag in selected.tags" :key="tag" color="neutral" variant="subtle">{{ tag }}</UBadge>
+        </div>
+        <div v-if="selected.cover_url || selected.result_url" class="grid gap-4 sm:grid-cols-2">
+          <figure v-if="selected.cover_url">
+            <figcaption class="mb-2 text-sm font-semibold">{{ t('prompt.coverField') }}</figcaption>
+            <img :src="resolveMediaUrl(selected.cover_url)" :alt="t('prompt.coverField')" referrerpolicy="no-referrer" class="max-h-80 w-full rounded-lg bg-elevated object-contain">
+          </figure>
+          <figure v-if="selected.result_url">
+            <figcaption class="mb-2 text-sm font-semibold">{{ t('prompt.effectField') }}</figcaption>
+            <img :src="resolveMediaUrl(selected.result_url)" :alt="t('prompt.effectField')" referrerpolicy="no-referrer" class="max-h-80 w-full rounded-lg bg-elevated object-contain">
+          </figure>
         </div>
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt class="text-zinc-500">{{ t('common.createTime') }}</dt>
