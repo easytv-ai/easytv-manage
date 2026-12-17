@@ -2386,6 +2386,10 @@
     "openConsoleDone": "Opened the partner console as \"{name}\""
   },
   "prompt": {
+    "publicLibrary": "Public prompts",
+    "privateHint": "User prompts are read-only. Opening a prompt’s full text is recorded in the audit log.",
+    "updateTime": "Updated",
+    "invalidUserId": "Enter a valid user ID.",
     "pageTitle": "Prompt Library",
     "title": "Prompt Library",
     "description": "What the public prompt library shows: entries added here, or pulled from remote sources every 12 hours.",

@@ -223,6 +223,16 @@ export const adminPromptApi = {
   },
 }
 
+/** 未发布的个人提示词仅允许管理员查看，与公共库使用独立的 ID。 */
+export const adminUserPromptApi = {
+  list(query: Pick<AdminPageQuery, 'page' | 'page_size' | 'keyword' | 'user_id'> & { tag?: string }) {
+    return http.get('/admin/user-prompt', query)
+  },
+  get(id: number) {
+    return http.get(`/admin/user-prompt/${id}`)
+  },
+}
+
 export type AdminStylePayload = {
   name?: string
   prompt?: string

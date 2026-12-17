@@ -2386,6 +2386,10 @@
     "openConsoleDone": "已以「{name}」身份打开代理商后台"
   },
   "prompt": {
+    "publicLibrary": "公共提示词",
+    "privateHint": "用户私有提示词仅供查看。查看正文会记录到审计日志。",
+    "updateTime": "更新时间",
+    "invalidUserId": "请输入有效的用户 ID",
     "pageTitle": "提示词库",
     "title": "提示词库",
     "description": "前台提示词库的内容来源：后台手工录入，或配置远程源后每 12 小时自动同步一轮。",

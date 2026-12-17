@@ -8,6 +8,7 @@ import {
   type AdminPromptPayload,
   type AdminPromptSourcePayload,
 } from '~/api/creative'
+import PromptPrivateList from '~/components/PromptPrivateList.vue'
 import { uploadAssetFile } from '~/api/asset'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
@@ -45,6 +46,12 @@ type SourceRow = {
   lastError: string
   count: number
 }
+
+const tab = ref<'official' | 'user'>('official')
+const tabItems = computed(() => [
+  { label: t('prompt.publicLibrary'), value: 'official' },
+  { label: t('common.userPrivate'), value: 'user' },
+])
 
 const rows = ref<PromptRow[]>([])
 const total = ref(0)
@@ -435,12 +442,16 @@ async function removeSource(item: SourceRow) {
 
 <template>
   <div class="console-container">
-    <ManagePageHeader :page-title="t('prompt.title')" :page-description="t('prompt.description')">
-      <template #actions>
+    <ManagePageHeader :page-title="t('prompt.title')" :page-description="tab === 'user' ? t('prompt.privateHint') : t('prompt.description')">
+      <template v-if="tab === 'official'" #actions>
         <UButton type="button" icon="i-lucide-plus" @click="openCreate">{{ t('prompt.create') }}</UButton>
       </template>
     </ManagePageHeader>
 
+    <UTabs v-model="tab" :items="tabItems" :content="false" class="mb-4 w-full sm:w-80" />
+
+    <PromptPrivateList v-if="tab === 'user'" />
+    <template v-else>
     <UCard variant="outline" class="mb-4 dark:bg-zinc-950">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
@@ -763,5 +774,6 @@ async function removeSource(item: SourceRow) {
       {{ t('prompt.deleteAsk', { name: confirmItem?.title }) }}
       <p v-if="confirmItem?.sourceId" class="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">{{ t('prompt.resyncWarn') }}</p>
     </ManageConfirmModal>
+    </template>
   </div>
 </template>
