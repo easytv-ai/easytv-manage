@@ -192,6 +192,10 @@ export interface AdminSkill {
   /** 审核状态（仅用户私有）：0 私有 / 1 待审 / 2 已上架 / 3 驳回 */
   reviewStatus: number
   reviewRemark: string
+  reviewToken: string
+  isPublished: boolean
+  pendingVersionId: number
+  publishedVersionId: number
   /** 作者分成比例，0 表示用全局 GrowthSkillAuthorShare */
   revenueShare: number
   callsTotal: number

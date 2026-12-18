@@ -46,6 +46,8 @@ export interface CampaignPayload {
 }
 
 export interface CampaignEntry {
+  invalid?: boolean
+  revision?: number
   id: number
   campaign_id: number
   work_id: number
@@ -88,7 +90,7 @@ export const adminCampaignApi = {
     return http.get(`/admin/campaign/${id}/entries`, query as Record<string, unknown>)
   },
   /** PUT /admin/campaign/entry/:id/review { action } */
-  reviewEntry(entryId: number, data: { action: 'approve' | 'reject' }) {
+  reviewEntry(entryId: number, data: { action: 'approve' | 'reject', revision?: number }) {
     return http.put(`/admin/campaign/entry/${entryId}/review`, data)
   },
   /** POST /admin/campaign/:id/settle：结束后按点赞快照发奖，幂等 */

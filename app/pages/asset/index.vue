@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { adminAssetApi, formatUnix, isOk, parsePaged } from '~/api/creative'
+import AssetReconciliation from '~/components/AssetReconciliation.vue'
 import type { AdminAssetItem } from '~/types/easytv-admin'
 import { downloadBlob } from '~/utils/datetime-input'
 import { resolveMediaUrl } from '~/utils/media'
@@ -9,6 +10,11 @@ useHead({ title: () => t('asset.pageTitle') })
 definePageMeta({ layout: 'console' })
 
 const { notify } = useNotifyToast()
+const tab = ref('items')
+const tabs = computed(() => [
+  { value: 'items', label: t('asset.title') },
+  { value: 'audit', label: t('asset.audit.title') },
+])
 
 const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
 const page = ref(1)
@@ -18,7 +24,6 @@ const rows = ref<AdminAssetItem[]>([])
 const draft = reactive({ title: '', type: '__all__', status: '__all__' })
 const applied = ref({ ...draft })
 const confirmOpen = ref(false)
-const confirmAction = ref<'status' | 'delete'>('status')
 const confirmItem = ref<AdminAssetItem | null>(null)
 const confirming = ref(false)
 const previewOpen = ref(false)
@@ -129,16 +134,9 @@ function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
   search()
 }
-function requestConfirm(item: AdminAssetItem, action: 'status' | 'delete') {
+function requestConfirm(item: AdminAssetItem) {
   confirmItem.value = item
-  confirmAction.value = action
   confirmOpen.value = true
-}
-function requestStatus(item: AdminAssetItem) {
-  requestConfirm(item, 'status')
-}
-function requestDelete(item: AdminAssetItem) {
-  requestConfirm(item, 'delete')
 }
 function openPreview(item: AdminAssetItem) {
   if (!item.url) {
@@ -188,14 +186,12 @@ async function confirm() {
   confirming.value = true
   try {
     const item = confirmItem.value
-    const raw = confirmAction.value === 'delete'
-      ? await API.remove(item.id)
-      : await API.setStatus(item.id, item.status === 1 ? 2 : 1)
+    const raw = await API.setStatus(item.id, item.status === 1 ? 2 : 1)
     if (!isOk(raw)) {
-      notify(raw?.message ?? t('common.opFail'), 'error')
+      notify(raw?.data?.reason === 'asset_protected' ? t('asset.protected') : (raw?.message ?? t('common.opFail')), 'error')
       return
     }
-    notify(confirmAction.value === 'delete' ? t('asset.deleted') : (item.status === 1 ? t('asset.trashed') : t('asset.restored')))
+    notify(item.status === 1 ? t('asset.trashed') : t('asset.restored'))
     confirmOpen.value = false
     await fetchList(`c-${Date.now()}`)
   }
@@ -209,7 +205,9 @@ async function confirm() {
   <div class="console-container">
     <ManagePageHeader :page-title="t('asset.title')" :page-description="t('asset.description')" />
 
-    <ManageFilterBar @search="search" @reset="reset">
+    <UTabs v-model="tab" :items="tabs" :content="false" class="mb-4 w-full sm:w-96" />
+    <AssetReconciliation v-if="tab === 'audit'" />
+    <ManageFilterBar v-else @search="search" @reset="reset">
         <ManageFilterField :label="t('common.name')">
           <UInput icon="i-lucide-search" v-model="draft.title" :placeholder="t('asset.namePh')" class="w-full" @keyup.enter="search" />
         </ManageFilterField>
@@ -221,7 +219,7 @@ async function confirm() {
         </ManageFilterField>
     </ManageFilterBar>
 
-    <div class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+    <div v-if="tab === 'items'" class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
       <div v-if="loading && !listReady" class="flex min-h-72 flex-col items-center justify-center gap-3 text-zinc-500">
         <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" />
         <span class="text-sm">{{ t('common.loading') }}</span>
@@ -284,9 +282,8 @@ async function confirm() {
                     <UButton type="button" size="sm" variant="soft" :loading="downloadingId === item.id" :disabled="!item.url || downloadingId === item.id" @click="downloadAsset(item)">
                       {{ downloadingId === item.id ? t('common.downloading') : t('common.download') }}
                     </UButton>
-                    <UButton v-if="item.status === 1" type="button" size="sm" variant="soft" color="warning" @click="requestStatus(item)">{{ t('common.moveToTrash') }}</UButton>
-                    <UButton v-else type="button" size="sm" variant="soft" color="success" @click="requestStatus(item)">{{ t('common.restore') }}</UButton>
-                    <UButton type="button" size="sm" variant="soft" color="error" @click="requestDelete(item)">{{ t('common.delete') }}</UButton>
+                    <UButton v-if="item.status === 1" type="button" size="sm" variant="soft" color="warning" @click="requestConfirm(item)">{{ t('common.moveToTrash') }}</UButton>
+                    <UButton v-else type="button" size="sm" variant="soft" color="success" @click="requestConfirm(item)">{{ t('common.restore') }}</UButton>
                   </div>
                 </td>
               </tr>
@@ -343,12 +340,12 @@ async function confirm() {
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
-      :title="confirmAction === 'delete' ? t('asset.confirmDelete') : (confirmItem?.status === 1 ? t('asset.confirmTrash') : t('asset.confirmRestore'))"
-      :tone="confirmAction === 'delete' ? 'error' : confirmItem?.status === 1 ? 'warning' : 'success'"
+      :title="confirmItem?.status === 1 ? t('asset.confirmTrash') : t('asset.confirmRestore')"
+      :tone="confirmItem?.status === 1 ? 'warning' : 'success'"
       :loading="confirming"
       @confirm="confirm"
     >
-      {{ t('common.confirmNamed', { action: confirmAction === 'delete' ? t('common.delete') : (confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore')), name: confirmItem?.title }) }}
+      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title }) }}
     </ManageConfirmModal>
   </div>
 </template>

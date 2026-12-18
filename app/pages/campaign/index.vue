@@ -422,7 +422,7 @@ async function reviewEntry(entry: CampaignEntry, action: 'approve' | 'reject') {
     return
   entryActing.value = entry.id
   try {
-    const raw = await adminCampaignApi.reviewEntry(entry.id, { action })
+    const raw = await adminCampaignApi.reviewEntry(entry.id, { action, revision: entry.revision ?? 0 })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.saveFail'), 'error')
       return
@@ -671,12 +671,13 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
                       <div v-if="e.rank" class="text-xs text-zinc-400">{{ t('campaign.entryRank', { n: e.rank, points: num(e.prize_points) }) }}</div>
                     </td>
                     <td class="w-[1%] whitespace-nowrap px-3 py-2">
-                      <UBadge :color="entryStatusColor(e.status)" variant="subtle">{{ entryStatusText(e.status) }}</UBadge>
+                      <UBadge v-if="e.invalid" color="warning" variant="subtle">{{ t('campaign.entryInvalid') }}</UBadge>
+                      <UBadge v-else :color="entryStatusColor(e.status)" variant="subtle">{{ entryStatusText(e.status) }}</UBadge>
                     </td>
                     <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-3 py-2 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                       <div class="flex w-max flex-nowrap gap-1">
-                        <UButton v-if="e.status !== 1" type="button" size="xs" variant="soft" color="success" :loading="entryActing === e.id" :disabled="!!entryActing" @click="reviewEntry(e, 'approve')">{{ t('campaign.approve') }}</UButton>
-                        <UButton v-if="e.status !== 2" type="button" size="xs" variant="soft" color="error" :loading="entryActing === e.id" :disabled="!!entryActing" @click="reviewEntry(e, 'reject')">{{ t('campaign.reject') }}</UButton>
+                        <UButton v-if="!e.invalid && e.status !== 1" type="button" size="xs" variant="soft" color="success" :loading="entryActing === e.id" :disabled="!!entryActing" @click="reviewEntry(e, 'approve')">{{ t('campaign.approve') }}</UButton>
+                        <UButton v-if="!e.invalid && e.status !== 2" type="button" size="xs" variant="soft" color="error" :loading="entryActing === e.id" :disabled="!!entryActing" @click="reviewEntry(e, 'reject')">{{ t('campaign.reject') }}</UButton>
                       </div>
                     </td>
                   </tr>

@@ -11,8 +11,8 @@ const open = defineModel<boolean>('open', { default: false })
 const props = defineProps<{ skill: Record<string, any> | null }>()
 const emit = defineEmits<{
   reviewed: []
-  reject: [target: { id: number, title: string }]
-  unpublish: [target: { id: number, title: string }]
+  reject: [target: { id: number, title: string, reviewToken: string }]
+  unpublish: [target: { id: number, title: string, pendingVersionId: number, publishedVersionId: number }]
 }>()
 
 const { t } = useI18n()
@@ -32,9 +32,8 @@ const authorLabel = computed(() => {
   const name = s.author?.nickname || s.author_nickname || s.author_name || ''
   return name ? `${name} #${s.user_id}` : `#${s.user_id}`
 })
-const canApprove = computed(() => reviewStatus.value === 1 || reviewStatus.value === 3)
-const canReject = computed(() => reviewStatus.value === 1)
-const canUnpublish = computed(() => reviewStatus.value === 2)
+const pendingReview = computed(() => reviewStatus.value === 1)
+const canUnpublish = computed(() => props.skill?.is_published ?? reviewStatus.value === 2)
 
 watch(() => [open.value, props.skill?.id] as const, ([visible]) => {
   if (!visible)
@@ -57,6 +56,10 @@ function parseShare(): number | null {
 async function approve() {
   if (!props.skill || approving.value)
     return
+  if (!props.skill.review_token) {
+    notify(t('skill.review.refresh'), 'error')
+    return
+  }
   const share = parseShare()
   if (share === null) {
     shareError.value = t('skill.review.shareInvalid')
@@ -65,7 +68,7 @@ async function approve() {
   shareError.value = ''
   approving.value = true
   try {
-    const raw = await adminSkillApi.review(props.skill.id, { action: 'approve', revenue_share: share })
+    const raw = await adminSkillApi.review(props.skill.id, { action: 'approve', review_token: props.skill.review_token, revenue_share: share })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.saveFail'), 'error')
       return
@@ -80,7 +83,13 @@ async function approve() {
 }
 
 function target() {
-  return { id: Number(props.skill?.id) || 0, title: String(props.skill?.title ?? '') }
+  return {
+    id: Number(props.skill?.id) || 0,
+    title: String(props.skill?.title ?? ''),
+    reviewToken: String(props.skill?.review_token ?? ''),
+    pendingVersionId: Number(props.skill?.pending_version_id) || 0,
+    publishedVersionId: Number(props.skill?.published_version_id) || 0,
+  }
 }
 
 const num = (v: unknown) => (Number(v) || 0).toLocaleString()
@@ -104,6 +113,8 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
               <UBadge :color="reviewStatus === 2 ? 'success' : reviewStatus === 1 ? 'warning' : reviewStatus === 3 ? 'error' : 'neutral'" variant="subtle">
                 {{ t(`skill.review.status${reviewStatus}`) }}
               </UBadge>
+              <span v-if="skill.pending_version_id" class="text-xs text-zinc-500">{{ t('skill.review.pendingVersion', { id: skill.pending_version_id }) }}</span>
+              <span v-if="canUnpublish" class="text-xs text-green-600">{{ skill.published_version_id ? t('skill.review.liveVersion', { id: skill.published_version_id }) : t('skill.review.status2') }}</span>
             </p>
           </div>
           <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
@@ -167,7 +178,7 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
             step="0.01"
             placeholder="0"
             class="w-full sm:w-48"
-            :disabled="!canApprove && !canUnpublish"
+            :disabled="!pendingReview || approving"
             @update:model-value="revenueShare = String($event ?? '')"
           />
         </UFormField>
@@ -177,10 +188,10 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
       <UButton v-if="skill && canUnpublish" type="button" color="warning" variant="soft" :disabled="approving" @click="emit('unpublish', target())">
         {{ t('skill.review.unpublish') }}
       </UButton>
-      <UButton v-if="skill && canReject" type="button" color="error" variant="soft" :disabled="approving" @click="emit('reject', target())">
+      <UButton v-if="skill && pendingReview" type="button" color="error" variant="soft" :disabled="approving" @click="emit('reject', target())">
         {{ t('skill.review.reject') }}
       </UButton>
-      <UButton v-if="skill && canApprove" type="button" color="success" :loading="approving" :disabled="approving" @click="approve">
+      <UButton v-if="skill && pendingReview" type="button" color="success" :loading="approving" :disabled="approving" @click="approve">
         {{ approving ? t('common.processing') : t('skill.review.approve') }}
       </UButton>
     </template>

@@ -16,7 +16,6 @@ const rows = ref<AdminCanvas[]>([])
 const draft = reactive({ title: '', status: '__all__' })
 const applied = ref({ ...draft })
 const confirmOpen = ref(false)
-const confirmAction = ref<'status' | 'delete'>('status')
 const confirmItem = ref<AdminCanvas | null>(null)
 const confirming = ref(false)
 
@@ -85,9 +84,8 @@ function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
   search()
 }
-function requestConfirm(item: AdminCanvas, action: 'status' | 'delete') {
+function requestConfirm(item: AdminCanvas) {
   confirmItem.value = item
-  confirmAction.value = action
   confirmOpen.value = true
 }
 async function confirm() {
@@ -96,14 +94,12 @@ async function confirm() {
   confirming.value = true
   try {
     const item = confirmItem.value
-    const raw = confirmAction.value === 'delete'
-      ? await API.remove(item.id)
-      : await API.setStatus(item.id, item.status === 1 ? 2 : 1)
+    const raw = await API.setStatus(item.id, item.status === 1 ? 2 : 1)
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.opFail'), 'error')
       return
     }
-    notify(confirmAction.value === 'delete' ? t('canvas.deleted') : (item.status === 1 ? t('canvas.trashed') : t('canvas.restored')))
+    notify(item.status === 1 ? t('canvas.trashed') : t('canvas.restored'))
     confirmOpen.value = false
     await fetchList(`c-${Date.now()}`)
   }
@@ -160,10 +156,9 @@ async function confirm() {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ item.createdAt }}</td>
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div class="flex w-max flex-nowrap gap-1">
-                    <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item, 'status')">
+                    <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item)">
                       {{ item.status === 1 ? t('common.moveToTrash') : t('common.restore') }}
                     </UButton>
-                    <UButton type="button" size="sm" variant="soft" color="error" @click="requestConfirm(item, 'delete')">{{ t('common.delete') }}</UButton>
                   </div>
                 </td>
               </tr>
@@ -176,12 +171,12 @@ async function confirm() {
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
-      :title="confirmAction === 'delete' ? t('canvas.confirmDelete') : (confirmItem?.status === 1 ? t('canvas.confirmTrash') : t('canvas.confirmRestore'))"
-      :tone="confirmAction === 'delete' ? 'error' : confirmItem?.status === 1 ? 'warning' : 'success'"
+      :title="confirmItem?.status === 1 ? t('canvas.confirmTrash') : t('canvas.confirmRestore')"
+      :tone="confirmItem?.status === 1 ? 'warning' : 'success'"
       :loading="confirming"
       @confirm="confirm"
     >
-      {{ t('common.confirmNamed', { action: confirmAction === 'delete' ? t('common.delete') : (confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore')), name: confirmItem?.title }) }}
+      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title }) }}
     </ManageConfirmModal>
   </div>
 </template>

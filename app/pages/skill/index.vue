@@ -59,7 +59,8 @@ const rawItems = new Map<number, Record<string, any>>()
 const drawerOpen = ref(false)
 const drawerSkill = ref<Record<string, any> | null>(null)
 const rejectOpen = ref(false)
-const rejectItem = ref<{ id: number, title: string } | null>(null)
+type ReviewTarget = Pick<AdminSkill, 'id' | 'title' | 'reviewToken'>
+const rejectItem = ref<ReviewTarget | null>(null)
 const rejectRemark = ref('')
 const rejectError = ref('')
 const rejecting = ref(false)
@@ -108,6 +109,10 @@ function toRow(item: any): AdminSkill {
     userId: Number(item.user_id) || 0,
     reviewStatus: Number(item.review_status) || 0,
     reviewRemark: item.review_remark || '',
+    reviewToken: item.review_token || '',
+    isPublished: item.is_published ?? Number(item.review_status) === 2,
+    pendingVersionId: Number(item.pending_version_id) || 0,
+    publishedVersionId: Number(item.published_version_id) || 0,
     revenueShare: Number(item.revenue_share) || 0,
     callsTotal: Number(item.calls_total) || 0,
     revenueTotal: Number(item.revenue_total) || 0,
@@ -186,7 +191,11 @@ function openReview(item: AdminSkill) {
   drawerOpen.value = !!drawerSkill.value
 }
 async function quickApprove(item: AdminSkill) {
-  const raw = await adminSkillApi.review(item.id, { action: 'approve' })
+  if (!item.reviewToken) {
+    notify(t('skill.review.refresh'), 'error')
+    return
+  }
+  const raw = await adminSkillApi.review(item.id, { action: 'approve', review_token: item.reviewToken })
   if (!isOk(raw)) {
     notify(raw?.message ?? t('common.saveFail'), 'error')
     return
@@ -194,8 +203,13 @@ async function quickApprove(item: AdminSkill) {
   notify(raw?.message || t('skill.review.approved'))
   await fetchList(`r-${Date.now()}`)
 }
-function openReject(target: { id: number, title: string }) {
-  rejectItem.value = { id: target.id, title: target.title }
+function openReject(target: ReviewTarget) {
+  if (!target.reviewToken) {
+    notify(t('skill.review.refresh'), 'error')
+    return
+  }
+  // 固定打开驳回框时的审核批次，刷新列表不能让旧对话框处理新提交。
+  rejectItem.value = { id: target.id, title: target.title, reviewToken: target.reviewToken }
   rejectRemark.value = ''
   rejectError.value = ''
   rejectOpen.value = true
@@ -211,7 +225,7 @@ async function submitReject() {
   rejectError.value = ''
   rejecting.value = true
   try {
-    const raw = await adminSkillApi.review(rejectItem.value.id, { action: 'reject', remark })
+    const raw = await adminSkillApi.review(rejectItem.value.id, { action: 'reject', review_token: rejectItem.value.reviewToken, remark })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.saveFail'), 'error')
       return
@@ -225,10 +239,12 @@ async function submitReject() {
     rejecting.value = false
   }
 }
-function requestUnpublish(target: { id: number, title: string }) {
+function requestUnpublish(target: Pick<AdminSkill, 'id' | 'title' | 'publishedVersionId' | 'pendingVersionId'>) {
   const row = rows.value.find(item => item.id === target.id)
-  if (!row)
+  if (!row || row.publishedVersionId !== target.publishedVersionId || row.pendingVersionId !== target.pendingVersionId) {
+    notify(t('common.opFail'), 'error')
     return
+  }
   drawerOpen.value = false
   requestConfirm(row, 'unpublish')
 }
@@ -240,7 +256,7 @@ function isPrivate(item: AdminSkill) {
 function shelfLabel(item: AdminSkill) {
   if (!isPrivate(item))
     return item.status === 1 ? t('common.onShelf') : t('common.offShelf')
-  if (item.reviewStatus === 2 && item.status === 1)
+  if (item.isPublished)
     return t('common.onShelf')
   if (item.status === 2)
     return t('common.offShelf')
@@ -250,7 +266,7 @@ function shelfLabel(item: AdminSkill) {
 function shelfColor(item: AdminSkill) {
   if (!isPrivate(item))
     return item.status === 1 ? 'success' : 'neutral'
-  if (item.reviewStatus === 2 && item.status === 1)
+  if (item.isPublished)
     return 'success'
   if (item.status === 2)
     return 'neutral'
@@ -448,7 +464,11 @@ async function confirm() {
     const raw = confirmAction.value === 'delete'
       ? await adminSkillApi.remove(item.id)
       : confirmAction.value === 'unpublish'
-        ? await adminSkillApi.review(item.id, { action: 'unpublish' })
+        ? await adminSkillApi.review(item.id, {
+            action: 'unpublish',
+            published_version_id: item.publishedVersionId,
+            pending_version_id: item.pendingVersionId,
+          })
         : await adminSkillApi.update(item.id, { status: item.status === 1 ? 2 : 1 })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.opFail'), 'error')
@@ -543,6 +563,8 @@ async function confirm() {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <template v-if="isPrivate(item)">
                     <UBadge :color="reviewBadgeColor(item.reviewStatus)" variant="subtle">{{ t(`skill.review.status${item.reviewStatus}`) }}</UBadge>
+                    <div v-if="item.pendingVersionId" class="mt-1 text-xs text-zinc-500">{{ t('skill.review.pendingVersion', { id: item.pendingVersionId }) }}</div>
+                    <div v-if="item.isPublished" class="mt-1 text-xs text-green-600">{{ item.publishedVersionId ? t('skill.review.liveVersion', { id: item.publishedVersionId }) : t('skill.review.status2') }}</div>
                     <div v-if="item.reviewStatus === 3 && item.reviewRemark" class="mt-0.5 max-w-40 truncate text-xs text-zinc-400" :title="item.reviewRemark">{{ item.reviewRemark }}</div>
                   </template>
                   <span v-else class="text-zinc-400">—</span>
@@ -550,9 +572,9 @@ async function confirm() {
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div v-if="isPrivate(item)" class="flex w-max flex-nowrap gap-1">
                     <UButton type="button" size="sm" variant="soft" @click="openReview(item)">{{ t('common.detail') }}</UButton>
-                    <UButton v-if="item.reviewStatus === 1 || item.reviewStatus === 3" type="button" size="sm" variant="soft" color="success" @click="quickApprove(item)">{{ t('skill.review.approve') }}</UButton>
+                    <UButton v-if="item.reviewStatus === 1" type="button" size="sm" variant="soft" color="success" @click="quickApprove(item)">{{ t('skill.review.approve') }}</UButton>
                     <UButton v-if="item.reviewStatus === 1" type="button" size="sm" variant="soft" color="error" @click="openReject(item)">{{ t('skill.review.reject') }}</UButton>
-                    <UButton v-if="item.reviewStatus === 2" type="button" size="sm" variant="soft" color="warning" @click="requestConfirm(item, 'unpublish')">{{ t('skill.review.unpublish') }}</UButton>
+                    <UButton v-if="item.isPublished" type="button" size="sm" variant="soft" color="warning" @click="requestConfirm(item, 'unpublish')">{{ t('skill.review.unpublish') }}</UButton>
                   </div>
                   <div v-else class="flex w-max flex-nowrap gap-1">
                     <UButton type="button" size="sm" variant="soft" @click="openEdit(item)">{{ t('common.edit') }}</UButton>

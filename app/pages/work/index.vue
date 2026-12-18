@@ -25,6 +25,7 @@ const errors = reactive({ title: '' })
 const saving = ref(false)
 const uploading = ref(false)
 const coverFile = ref<File | null>(null)
+const originalCover = ref('')
 const COVER_MAX_BYTES = 8 * 1024 * 1024
 const COVER_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
 const coverPreviewUrl = computed(() => form.cover.trim() ? resolveMediaUrl(form.cover) : '')
@@ -138,11 +139,12 @@ function openEdit(item: AdminWork) {
   uploading.value = false
   coverFile.value = null
   const raw = raws.get(item.id) ?? {}
+  originalCover.value = raw.cover_url ?? ''
   Object.assign(form, {
     title: item.title,
     description: raw.description ?? '',
     category: raw.category ?? '',
-    cover: raw.cover_url ?? '',
+    cover: originalCover.value,
   })
   errors.title = ''
   formOpen.value = true
@@ -198,7 +200,7 @@ async function submit() {
       title: form.title.trim(),
       description: form.description.trim(),
       category: form.category,
-      cover_url: form.cover.trim(),
+      ...(form.cover !== originalCover.value ? { cover_url: form.cover.trim() } : {}),
     })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.saveFail'), 'error')

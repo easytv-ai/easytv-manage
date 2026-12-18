@@ -19,8 +19,8 @@ export const adminProjectApi = {
     return http.get('/admin/project', query)
   },
   /** 1 恢复 / 2 移入回收站 */
-  setStatus(id: number, status: 1 | 2) {
-    return http.put(`/admin/project/${id}/status`, { status })
+  setStatus(id: number, status: 1 | 2, canvasIds?: number[]) {
+    return http.put(`/admin/project/${id}/status`, { status, canvas_ids: canvasIds })
   },
   remove(id: number) {
     return http.delete(`/admin/project/${id}`)
@@ -40,6 +40,9 @@ export const adminCanvasApi = {
 }
 
 export const adminAssetApi = {
+  reconciliation(query: AdminPageQuery) {
+    return http.get('/admin/asset/reconciliation', query)
+  },
   list(query: AdminPageQuery & { type?: string, source?: string } = {}) {
     return http.get('/admin/asset', query)
   },
@@ -160,11 +163,10 @@ export type AdminSkillPayload = {
 }
 
 /** 技能审核（API.md 8.3）：approve 上架 / reject 驳回 / unpublish 下架回私有；revenue_share 0 表示用全局 GrowthSkillAuthorShare */
-export type AdminSkillReviewPayload = {
-  action: 'approve' | 'reject' | 'unpublish'
-  remark?: string
-  revenue_share?: number
-}
+export type AdminSkillReviewPayload =
+  | { action: 'approve', review_token: string, revenue_share?: number }
+  | { action: 'reject', review_token: string, remark: string }
+  | { action: 'unpublish', published_version_id: number, pending_version_id: number }
 
 export const adminSkillApi = {
   /** review_status 0 私有 / 1 待审 / 2 已上架 / 3 驳回（仅用户私有 Skill 有意义） */
