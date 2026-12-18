@@ -1093,21 +1093,16 @@
       "file": "File",
       "reference": "Reference"
     },
-    "protected": "This asset is in use or protected and cannot be moved to the trash.",
     "pageTitle": "Assets",
     "title": "Assets",
-    "description": "Move unused assets to the trash, restore them or request another verification or cleanup attempt. This console cannot permanently delete files.",
+    "description": "Check library membership and source records. Existing canvases can still use assets after their generation or upload records are deleted. Storage checks and cleanup can be retried.",
     "empty": "No assets yet",
     "emptyDesc": "Adjust filters and try again.",
     "loadFail": "Failed to load assets",
-    "deleted": "Asset deleted",
-    "trashed": "Asset moved to trash",
-    "restored": "Asset restored",
-    "namePh": "Asset name",
-    "allMedia": "All media",
-    "confirmDelete": "Delete asset",
-    "confirmTrash": "Move asset to trash",
-    "confirmRestore": "Restore asset"
+    "inactive": "Inactive",
+    "sourceRemoved": "Source record deleted",
+    "inLibrary": "In library",
+    "namePh": "Asset name"
   },
   "canvas": {
     "pageTitle": "Canvases",

@@ -1093,21 +1093,16 @@
       "file": "檔案",
       "reference": "引用"
     },
-    "protected": "素材仍在使用中或受保護，暫時無法移至回收筒。",
     "pageTitle": "資產管理",
     "title": "資產管理",
-    "description": "可移除或還原未使用的素材。核驗與清理支援提交重試，管理端不提供永久刪除操作。",
+    "description": "查看素材收錄狀態和來源紀錄。刪除生成歷史或上傳紀錄後，既有畫布仍可使用素材。儲存核驗與清理支援重試。",
     "empty": "暫無資產資料",
     "emptyDesc": "請調整篩選條件後重試。",
-    "loadFail": "资产加载失败",
-    "deleted": "资产已刪除",
-    "trashed": "资产已移入回收站",
-    "restored": "资产已恢复",
-    "namePh": "請輸入资产名称",
-    "allMedia": "全部媒体",
-    "confirmDelete": "確認刪除资产",
-    "confirmTrash": "確認移入回收站",
-    "confirmRestore": "確認恢复资产"
+    "loadFail": "資產載入失敗",
+    "inactive": "已停用",
+    "sourceRemoved": "來源紀錄已刪除",
+    "inLibrary": "已收錄",
+    "namePh": "請輸入資產名稱"
   },
   "canvas": {
     "pageTitle": "畫布管理",

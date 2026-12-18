@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The asset list now shows source removal and library membership separately. Administrators can still preview and download assets and retry storage checks. Project and canvas trash controls are unchanged.
 - "Official site" links, review → player jumps and studio asset URLs read `NUXT_PUBLIC_STUDIO_URL` instead of a hard-coded easytv.ai domain.
 - Single package manager (pnpm, `pnpm-lock.yaml`); removed `yarn.lock` and IDE project files from git. Node 22.5+ required, matching the other EasyTV front ends.
 - README rewritten for operators and contributors (English + 简体中文).

@@ -52,12 +52,6 @@ export const adminAssetApi = {
   list(query: AdminPageQuery & { type?: string, source?: string } = {}) {
     return http.get('/admin/asset', query)
   },
-  setStatus(id: number, status: 1 | 2) {
-    return http.put(`/admin/asset/${id}/status`, { status })
-  },
-  remove(id: number) {
-    return http.delete(`/admin/asset/${id}`)
-  },
 }
 
 export const adminTaskApi = {

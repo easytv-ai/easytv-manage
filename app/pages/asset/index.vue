@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { adminAssetApi, formatUnix, isOk, parsePaged } from '~/api/creative'
+import { adminAssetApi, formatUnix, parsePaged } from '~/api/creative'
 import AssetReconciliation from '~/components/AssetReconciliation.vue'
 import AssetStorageActivity from '~/components/AssetStorageActivity.vue'
 import type { AdminAssetItem } from '~/types/easytv-admin'
@@ -23,11 +23,9 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminAssetItem[]>([])
-const draft = reactive({ title: '', type: '__all__', status: '__all__' })
+const DRAFT_DEFAULT = { title: '', type: '__all__' }
+const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
-const confirmOpen = ref(false)
-const confirmItem = ref<AdminAssetItem | null>(null)
-const confirming = ref(false)
 const previewOpen = ref(false)
 const previewItem = ref<AdminAssetItem | null>(null)
 const previewMediaRef = ref<HTMLVideoElement | HTMLAudioElement | null>(null)
@@ -35,8 +33,6 @@ const downloadingId = ref<number | null>(null)
 
 /** 与旧模板兼容：filtered/pageRows 直接指向服务端当前页 */
 const pageRows = computed(() => rows.value)
-const DRAFT_DEFAULT = { title: '', type: '__all__', status: '__all__' }
-const API = adminAssetApi
 const typeLabels = computed<Record<string, string>>(() => ({
   video: t('common.video'),
   image: t('common.image'),
@@ -50,11 +46,6 @@ const typeItems = computed(() => [
   { label: t('common.image'), value: 'image' },
   { label: t('common.audio'), value: 'audio' },
 ])
-const statusItems = computed(() => [
-  { label: t('common.allStatus'), value: '__all__' },
-  { label: t('common.normal'), value: '1' },
-  { label: t('common.trash'), value: '2' },
-])
 function toRow(item: any): AdminAssetItem {
   return {
     id: item.id,
@@ -62,7 +53,9 @@ function toRow(item: any): AdminAssetItem {
     ownerName: item.owner_name || `#${item.user_id}`,
     userId: Number(item.user_id) || 0,
     type: item.type,
-    status: item.status === 2 ? 2 : 1,
+    inactive: item.status === 2,
+    sourceRemovedAt: item.source_removed_at > 0 ? formatUnix(item.source_removed_at) : '',
+    inLibrary: Boolean(item.library_category),
     createdAt: formatUnix(item.created_at),
     url: resolveMediaUrl(item.url),
     cover: resolveMediaUrl(item.cover_url),
@@ -91,12 +84,11 @@ function objectKey(url: string) {
   }
 }
 function LIST_FN() {
-  return API.list({
+  return adminAssetApi.list({
     page: page.value,
     page_size: pageSize.value,
     keyword: applied.value.title || undefined,
     type: applied.value.type === '__all__' ? undefined : applied.value.type,
-    status: applied.value.status === '__all__' ? undefined : applied.value.status,
   })
 }
 
@@ -135,10 +127,6 @@ function search() {
 function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
   search()
-}
-function requestConfirm(item: AdminAssetItem) {
-  confirmItem.value = item
-  confirmOpen.value = true
 }
 function openPreview(item: AdminAssetItem) {
   if (!item.url) {
@@ -182,25 +170,6 @@ async function downloadAsset(item: AdminAssetItem | null) {
     downloadingId.value = null
   }
 }
-async function confirm() {
-  if (!confirmItem.value)
-    return
-  confirming.value = true
-  try {
-    const item = confirmItem.value
-    const raw = await API.setStatus(item.id, item.status === 1 ? 2 : 1)
-    if (!isOk(raw)) {
-      notify(raw?.data?.reason === 'asset_protected' ? t('asset.protected') : (raw?.message ?? t('common.opFail')), 'error')
-      return
-    }
-    notify(item.status === 1 ? t('asset.trashed') : t('asset.restored'))
-    confirmOpen.value = false
-    await fetchList(`c-${Date.now()}`)
-  }
-  finally {
-    confirming.value = false
-  }
-}
 </script>
 
 <template>
@@ -216,9 +185,6 @@ async function confirm() {
         </ManageFilterField>
         <ManageFilterField :label="t('common.type')">
           <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
-        </ManageFilterField>
-        <ManageFilterField :label="t('common.status')">
-          <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>
 
@@ -276,7 +242,12 @@ async function confirm() {
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ typeLabels[item.type] || item.type }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
-                  <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.normal') : t('common.trash') }}</UBadge>
+                  <UBadge v-if="item.inactive" color="neutral" variant="subtle">{{ t('asset.inactive') }}</UBadge>
+                  <div v-else class="flex flex-col items-start gap-1">
+                    <UBadge v-if="item.sourceRemovedAt" color="neutral" variant="subtle" :title="item.sourceRemovedAt">{{ t('asset.sourceRemoved') }}</UBadge>
+                    <UBadge v-else color="success" variant="subtle">{{ t('common.normal') }}</UBadge>
+                    <UBadge v-if="item.inLibrary" color="info" variant="subtle">{{ t('asset.inLibrary') }}</UBadge>
+                  </div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ item.createdAt }}</td>
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 text-left shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
@@ -285,8 +256,6 @@ async function confirm() {
                     <UButton type="button" size="sm" variant="soft" :loading="downloadingId === item.id" :disabled="!item.url || downloadingId === item.id" @click="downloadAsset(item)">
                       {{ downloadingId === item.id ? t('common.downloading') : t('common.download') }}
                     </UButton>
-                    <UButton v-if="item.status === 1" type="button" size="sm" variant="soft" color="warning" @click="requestConfirm(item)">{{ t('common.moveToTrash') }}</UButton>
-                    <UButton v-else type="button" size="sm" variant="soft" color="success" @click="requestConfirm(item)">{{ t('common.restore') }}</UButton>
                   </div>
                 </td>
               </tr>
@@ -340,15 +309,5 @@ async function confirm() {
         </UButton>
       </template>
     </UModal>
-
-    <ManageConfirmModal
-      v-model:open="confirmOpen"
-      :title="confirmItem?.status === 1 ? t('asset.confirmTrash') : t('asset.confirmRestore')"
-      :tone="confirmItem?.status === 1 ? 'warning' : 'success'"
-      :loading="confirming"
-      @confirm="confirm"
-    >
-      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title }) }}
-    </ManageConfirmModal>
   </div>
 </template>

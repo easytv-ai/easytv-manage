@@ -227,7 +227,9 @@ export interface AdminAssetItem {
   ownerName: string
   userId: number
   type: AssetType
-  status: PublishStatus
+  inactive: boolean
+  sourceRemovedAt: string
+  inLibrary: boolean
   createdAt: string
   url: string
   cover: string
