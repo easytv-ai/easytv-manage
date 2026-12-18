@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { adminAssetApi, formatUnix, isOk, parsePaged } from '~/api/creative'
 import AssetReconciliation from '~/components/AssetReconciliation.vue'
+import AssetStorageActivity from '~/components/AssetStorageActivity.vue'
 import type { AdminAssetItem } from '~/types/easytv-admin'
 import { downloadBlob } from '~/utils/datetime-input'
 import { resolveMediaUrl } from '~/utils/media'
@@ -13,6 +14,7 @@ const { notify } = useNotifyToast()
 const tab = ref('items')
 const tabs = computed(() => [
   { value: 'items', label: t('asset.title') },
+  { value: 'activity', label: t('asset.activity.title') },
   { value: 'audit', label: t('asset.audit.title') },
 ])
 
@@ -205,8 +207,9 @@ async function confirm() {
   <div class="console-container">
     <ManagePageHeader :page-title="t('asset.title')" :page-description="t('asset.description')" />
 
-    <UTabs v-model="tab" :items="tabs" :content="false" class="mb-4 w-full sm:w-96" />
-    <AssetReconciliation v-if="tab === 'audit'" />
+    <UTabs v-model="tab" :items="tabs" :content="false" class="mb-4 w-full sm:max-w-xl" />
+    <AssetStorageActivity v-if="tab === 'activity'" />
+    <AssetReconciliation v-else-if="tab === 'audit'" />
     <ManageFilterBar v-else @search="search" @reset="reset">
         <ManageFilterField :label="t('common.name')">
           <UInput icon="i-lucide-search" v-model="draft.title" :placeholder="t('asset.namePh')" class="w-full" @keyup.enter="search" />

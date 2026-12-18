@@ -40,6 +40,12 @@ export const adminCanvasApi = {
 }
 
 export const adminAssetApi = {
+  retryStorageActivity(items: { status: string, id: number, reason: string, occurred_at: number }[]) {
+    return http.post('/admin/asset/storage-activity/retry', { items })
+  },
+  storageActivity(query: AdminPageQuery & { id?: number }) {
+    return http.get('/admin/asset/storage-activity', query)
+  },
   reconciliation(query: AdminPageQuery) {
     return http.get('/admin/asset/reconciliation', query)
   },

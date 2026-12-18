@@ -11,7 +11,7 @@ type Issue = {
   owner_type?: string
   owner_id?: number
 }
-const counts = ['uploading', 'unverified', 'unresolved', 'unbound', 'legacy_queue'] as const
+const counts = ['uploading', 'unverified', 'unresolved', 'unbound', 'purge_pending', 'purge_hold', 'legacy_queue'] as const
 type Report = Record<typeof counts[number], number> & { items: Issue[], total: number }
 const { t, te } = useI18n()
 const page = ref(1)
@@ -32,8 +32,10 @@ async function load() {
     if (request !== sequence)
       return
     const parsed = parsePaged<Issue>(raw)
-    report.value = parsed && counts.every(key => Number.isFinite(raw.data?.[key]))
-      ? { ...raw.data, ...parsed }
+    // 旧版报告缺少文件清理状态，仍需展示已有计数和分页。
+    const data = { purge_pending: 0, purge_hold: 0, ...raw?.data }
+    report.value = parsed && counts.every(key => Number.isFinite(data[key]))
+      ? { ...data, ...parsed }
       : undefined
   }
   catch {
@@ -65,7 +67,7 @@ watch([page, pageSize], ([, size], [, previous]) => {
     <div v-if="loading" class="grid min-h-48 place-items-center text-sm text-zinc-500">{{ t('common.loading') }}</div>
     <UEmpty v-else-if="!report" icon="i-lucide-alert-circle" :title="t('asset.audit.error')" class="min-h-48" />
     <template v-else>
-      <dl class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+      <dl class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <div v-for="key in counts" :key="key" class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
           <dt class="text-xs text-zinc-500">{{ label(key) }}</dt>
           <dd class="mt-1 text-xl font-semibold tabular-nums">{{ report[key].toLocaleString() }}</dd>
@@ -85,7 +87,7 @@ watch([page, pageSize], ([, size], [, previous]) => {
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
               <tr v-for="row in report.items" :key="row.reason + '-' + row.id" class="whitespace-nowrap">
                 <td class="px-4 py-3">{{ label(row.reason === 'unresolved' ? 'reference' : 'file') }} #{{ row.id }}</td>
-                <td class="px-4 py-3"><UBadge color="warning" variant="subtle">{{ label(row.reason) }}</UBadge></td>
+                <td class="px-4 py-3"><UBadge :color="row.reason === 'purge_pending' ? 'info' : 'warning'" variant="subtle">{{ label(row.reason) }}</UBadge></td>
                 <td class="px-4 py-3">{{ row.owner_type || '—' }}<span v-if="row.owner_id"> #{{ row.owner_id }}</span></td>
                 <td class="px-4 py-3">{{ row.provider || '—' }}</td>
                 <td class="px-4 py-3 tabular-nums">{{ row.size > 0 ? row.size.toLocaleString() + ' B' : '—' }}</td>
