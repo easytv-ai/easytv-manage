@@ -108,12 +108,6 @@ export default defineNuxtConfig({
       cookieKey: 'i18n_redirected',
       redirectOn: 'root',
     },
-    // @nuxtjs/i18n 10.x 会在 Nitro render:before 里读 i18n 上下文，
-    // 但 request 钩子还没写进去（尤其 ssr:false + nitro-cloudflare-dev），页面直接 500。
-    // 后台是 SPA，语言检测走客户端即可，关掉 Nitro 侧检测。
-    experimental: {
-      nitroContextDetection: false,
-    },
   } as any,
   css: ['~/assets/css/main.css'],
   components: true,
