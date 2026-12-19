@@ -18,7 +18,7 @@ const rows = ref<AdminSkill[]>([])
 const draft = reactive({ title: '', category: '__all__', status: '__all__', source: '__all__', reviewStatus: '__all__' })
 const applied = ref({ ...draft })
 /** all 模板管理；pending 待审核队列（固定 source=user + review_status=1） */
-const tab = ref<'all' | 'pending'>('all')
+const tab = ref<'all' | 'pending'>(useRoute().query.tab === 'pending' ? 'pending' : 'all')
 const tabItems = computed(() => [
   { label: t('skill.review.tabAll'), value: 'all' },
   { label: t('skill.review.tabPending'), value: 'pending' },

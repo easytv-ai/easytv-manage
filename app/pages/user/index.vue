@@ -27,6 +27,13 @@ const pageSize = ref(CONSOLE_DEFAULT_PAGE_SIZE)
 const pageRows = ref<AdminUser[]>([])
 const total = ref(0)
 const { isSuperAdmin } = useAdminAccess()
+const detailOpen = ref(false)
+const detailId = ref<number | null>(null)
+function openDetail(user: AdminUser) {
+  detailId.value = user.id
+  detailOpen.value = true
+}
+
 const identityModalOpen = ref(false)
 const identityUser = ref<AdminUser | null>(null)
 const rebindModalOpen = ref(false)
@@ -44,6 +51,7 @@ const draft = reactive({
   deleted: '__all__',
   inviterId: '',
   source: '',
+  bonusCode: '',
 })
 const applied = ref({ ...draft })
 
@@ -123,6 +131,8 @@ function buildListQuery() {
   const source = applied.value.source.trim()
   if (source)
     query.source = source
+  if (applied.value.bonusCode.trim())
+    query.bonus_code = applied.value.bonusCode.trim()
   return query
 }
 
@@ -187,6 +197,7 @@ function reset() {
     deleted: '__all__',
     inviterId: '',
     source: '',
+    bonusCode: '',
   })
   search()
 }
@@ -244,7 +255,7 @@ function confirmDelete(user: AdminUser) {
 }
 
 async function saveDelete() {
-  if (!deleteUser.value)
+  if (!isSuperAdmin.value || !deleteUser.value || deleteSaving.value)
     return
   deleteSaving.value = true
   try {
@@ -325,6 +336,7 @@ function gotoAudit(user: AdminUser) {
 
 function moreItems(user: AdminUser): DropdownMenuItem[] {
   const items: DropdownMenuItem[] = [
+    { label: t('user.detailTitle'), icon: 'i-lucide-user', onSelect: () => openDetail(user) },
     { label: t('user.menuIdentity'), onSelect: () => editIdentity(user) },
     { label: t('user.menuInvite'), onSelect: () => openInvites(user) },
     { label: t('user.menuWallet'), onSelect: () => { void gotoWallet(user) } },
@@ -337,7 +349,8 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
       onSelect: () => openRebind(user),
     })
   }
-  items.push({ label: t('user.menuDeactivate'), color: 'error', onSelect: () => confirmDelete(user) })
+  if (isSuperAdmin.value && Number(user.role) < 100)
+    items.push({ label: t('user.menuDeactivate'), color: 'error', onSelect: () => confirmDelete(user) })
   return items
 }
 </script>
@@ -356,11 +369,14 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
         <ManageFilterField :label="t('user.accountFilter')">
           <ManageSelect v-model="draft.deleted" :items="deletedItems" value-key="value" class="w-full" />
         </ManageFilterField>
-        <ManageFilterField :label="t('user.inviterId')">
+        <ManageFilterField :label="t('user.inviterId')" :value="applied.inviterId">
           <UInput v-model="draft.inviterId" type="number" min="1" :placeholder="t('user.inviterIdPh')" class="w-full" @keyup.enter="search" />
         </ManageFilterField>
         <ManageFilterField :label="t('user.regSource')">
           <UInput v-model="draft.source" :placeholder="t('user.sourcePh')" class="w-full" @keyup.enter="search" />
+        </ManageFilterField>
+        <ManageFilterField :label="t('user.bonusCode')" :value="applied.bonusCode">
+          <UInput v-model="draft.bonusCode" :placeholder="t('user.bonusCode')" @keyup.enter="search" />
         </ManageFilterField>
     </ManageFilterBar>
 
@@ -385,7 +401,7 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('common.username') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.account') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">ID</th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">UUID</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.createTime') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('user.colIdentity') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('user.inviter') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.source') }}</th>
@@ -409,8 +425,10 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
                     {{ avatarLetter(user) }}
                   </span>
                 </td>
-                <td class="max-w-0 w-full px-4 py-3 text-left font-medium">
-                  <div class="truncate" :title="user.nickname || undefined">{{ user.nickname || '—' }}</div>
+                <td class="w-full min-w-36 px-4 py-3 text-left font-medium">
+                  <button type="button" class="block max-w-52 truncate text-primary enabled:hover:underline disabled:text-muted" :disabled="user.deleted" :title="user.nickname" @click="openDetail(user)">
+                    {{ user.nickname }}
+                  </button>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-400">
                   {{ user.username || user.mobile || '—' }}
@@ -419,7 +437,7 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
                   {{ user.id }}
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-400">
-                  {{ user.uuid || '—' }}
+                  {{ user.createTime || '—' }}
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   {{ identityText(user) }}
@@ -498,6 +516,7 @@ function moreItems(user: AdminUser): DropdownMenuItem[] {
       </template>
     </div>
 
+    <UserDetailModal v-model:open="detailOpen" :user-id="detailId" allow-quota @adjusted="refreshList" />
     <UserIdentityModal
       v-model:open="identityModalOpen"
       :user="identityUser"

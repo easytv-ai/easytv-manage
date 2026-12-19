@@ -11,6 +11,7 @@ const DEFAULT_QUARTER_OFF_LABEL = '8.5 折'
 useHead({ title: () => t('plan.pageTitle') })
 definePageMeta({ layout: 'console' })
 
+const { isSuperAdmin } = useAdminAccess()
 const { notify } = useNotifyToast()
 
 const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
@@ -486,7 +487,7 @@ async function confirmChange() {
     <template v-else-if="tab === 'membership'">
       <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-zinc-500">{{ t('plan.frontHighlight') }}</p>
-        <UButton type="button" icon="i-lucide-plus" @click="openCreatePlan">{{ t('plan.createPlan') }}</UButton>
+        <UButton v-if="isSuperAdmin" type="button" icon="i-lucide-plus" @click="openCreatePlan">{{ t('plan.createPlan') }}</UButton>
       </div>
       <UEmpty v-if="!planRows.length" icon="i-lucide-gem" :title="t('plan.emptyPlan')" :description="t('plan.emptyPlanAdd')" class="min-h-72" />
       <div v-else class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -537,7 +538,7 @@ async function confirmChange() {
               {{ t('plan.addonLine', { n: item.addOnPoints.toLocaleString(), price: item.addOnPrice }) }}
             </li>
           </ul>
-          <div class="mt-auto flex flex-wrap gap-2">
+          <div v-if="isSuperAdmin" class="mt-auto flex flex-wrap gap-2">
             <UButton type="button" variant="soft" @click="openEditPlan(item)">{{ t('common.edit') }}</UButton>
             <UButton
               type="button"
@@ -556,7 +557,7 @@ async function confirmChange() {
     <template v-else-if="tab === 'points'">
       <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-zinc-500">{{ t('plan.packSortLine') }}</p>
-        <UButton type="button" icon="i-lucide-plus" @click="openCreatePack">{{ t('plan.createPackBtn') }}</UButton>
+        <UButton v-if="isSuperAdmin" type="button" icon="i-lucide-plus" @click="openCreatePack">{{ t('plan.createPackBtn') }}</UButton>
       </div>
       <UEmpty v-if="!packRows.length" icon="i-lucide-coins" :title="t('plan.emptyPack')" :description="t('plan.emptyPackAdd')" class="min-h-72" />
       <div v-else class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -599,7 +600,7 @@ async function confirmChange() {
               {{ t('plan.packWalletHint') }}
             </li>
           </ul>
-          <div class="mt-auto flex flex-wrap gap-2">
+          <div v-if="isSuperAdmin" class="mt-auto flex flex-wrap gap-2">
             <UButton type="button" variant="soft" @click="openEditPack(item)">{{ t('common.edit') }}</UButton>
             <UButton
               type="button"
@@ -616,7 +617,7 @@ async function confirmChange() {
     </template>
 
     <UCard v-else variant="outline" class="manage-editor overflow-hidden dark:bg-zinc-950" :ui="{ body: 'p-0 sm:p-0' }">
-      <div class="grid lg:grid-cols-2">
+      <fieldset :disabled="!isSuperAdmin" class="grid min-w-0 lg:grid-cols-2">
         <div class="min-w-0 space-y-4 p-4 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="editor-section">
@@ -689,8 +690,8 @@ async function confirmChange() {
             <UInput v-model.number="promoForm.teamSeatRate" type="number" step="0.01" min="0.01" max="1" :disabled="promoSaving" class="w-full" />
           </UFormField>
         </div>
-      </div>
-      <template #footer>
+      </fieldset>
+      <template v-if="isSuperAdmin" #footer>
         <div class="flex justify-end">
           <UButton type="button" icon="i-lucide-check" class="min-h-10 px-5" :loading="promoSaving" :disabled="promoSaving" @click="submitPromo">
             {{ promoSaving ? t('common.saving') : t('plan.savePromo') }}

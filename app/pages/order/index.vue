@@ -7,6 +7,7 @@ import {
   orderStatusItems,
   orderStatusLabel,
 } from '~/utils/pricing-admin'
+import userApi from '~/api/user'
 import { adminOrderApi } from '~/api/billing'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
 
@@ -17,6 +18,30 @@ useHead({ title: () => t('order.pageTitle') })
 definePageMeta({ layout: 'console' })
 
 const localePath = useLocalePath()
+const { isSuperAdmin } = useAdminAccess()
+const paidOpen = ref(false)
+const verifiedNo = ref('')
+
+async function markPaid() {
+  const order = detailItem.value
+  if (!order?.no || order.status !== 'pending' || !isSuperAdmin.value || confirming.value || verifiedNo.value.trim() !== order.no)
+    return
+  confirming.value = true
+  try {
+    const raw = await adminOrderApi.markPaid(order.id)
+    if (!isOk(raw)) {
+      notify(raw?.message || t('common.opFail'), 'error')
+      return
+    }
+    paidOpen.value = false
+    detailOpen.value = false
+    notify(t('order.paidSuccess'))
+    await fetchList(`paid-${Date.now()}`)
+  }
+  finally {
+    confirming.value = false
+  }
+}
 const route = useRoute()
 const { notify } = useNotifyToast()
 
@@ -115,12 +140,29 @@ function reset() {
 }
 
 function openDetail(item: AdminOrder) {
+  verifiedNo.value = ''
   detailItem.value = item
   detailOpen.value = true
 }
 
-function gotoWallet(userId: number) {
-  return navigateTo(localePath({ path: '/wallet', query: { userId: String(userId) } }))
+// 钱包列表只支持按账号或昵称检索，直接传 userId 会返回全站用户。
+const locating = ref<number>()
+async function gotoWallet(userId: number) {
+  if (locating.value)
+    return
+  locating.value = userId
+  try {
+    const raw = await userApi.getById(userId)
+    const keyword = raw?.data?.username || raw?.data?.nickname
+    if (!isOk(raw) || !keyword) {
+      notify(raw?.message || t('user.detailFail'), 'error')
+      return
+    }
+    await navigateTo(localePath({ path: '/wallet', query: { keyword } }))
+  }
+  finally {
+    locating.value = undefined
+  }
 }
 
 function requestConfirm(item: AdminOrder, action: 'refund' | 'close') {
@@ -130,7 +172,7 @@ function requestConfirm(item: AdminOrder, action: 'refund' | 'close') {
 }
 
 async function confirmChange() {
-  if (!confirmItem.value)
+  if (!confirmItem.value || confirming.value || (confirmAction.value === 'refund' && !isSuperAdmin.value))
     return
   confirming.value = true
   try {
@@ -209,9 +251,9 @@ async function confirmChange() {
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div class="flex w-max flex-nowrap gap-1">
                     <UButton type="button" size="sm" variant="soft" @click="() => { void openDetail(item) }">{{ t('common.detail') }}</UButton>
-                    <UButton type="button" size="sm" variant="soft" @click="() => { void gotoWallet(item.userId) }">{{ t('user.menuWallet') }}</UButton>
+                    <UButton type="button" size="sm" variant="soft" :loading="locating === item.userId" :disabled="!!locating" @click="gotoWallet(item.userId)">{{ t('user.menuWallet') }}</UButton>
                     <UButton
-                      v-if="item.status === 'paid'"
+                      v-if="isSuperAdmin && item.status === 'paid'"
                       type="button"
                       size="sm"
                       variant="soft"
@@ -243,7 +285,7 @@ async function confirmChange() {
     <UModal v-model:open="detailOpen" :title="t('common.detail')" :ui="{ content: 'w-[min(96vw,32rem)]' }">
       <template #body>
         <dl v-if="detailItem" class="grid gap-3 text-sm">
-          <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('order.colNo') }}</dt><dd class="font-mono">{{ detailItem.no }}</dd></div>
+          <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('order.colNo') }}</dt><dd class="break-all text-right font-mono">{{ detailItem.no }}</dd></div>
           <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('common.type') }}</dt><dd>{{ orderKindLabel(detailItem.kind, t) }}</dd></div>
           <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('common.user') }}</dt><dd>{{ detailItem.userName }}（{{ detailItem.userId }}）</dd></div>
           <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('order.colPack') }}</dt><dd class="text-right">{{ detailItem.title }}</dd></div>
@@ -253,7 +295,28 @@ async function confirmChange() {
           <div class="flex justify-between gap-4"><dt class="text-zinc-500">{{ t('order.colCreated') }}</dt><dd>{{ detailItem.createdAt }}</dd></div>
         </dl>
       </template>
+      <template v-if="isSuperAdmin && detailItem?.status === 'pending'" #footer>
+        <UButton color="warning" variant="soft" icon="i-lucide-receipt" @click="paidOpen = true">{{ t('order.markPaid') }}</UButton>
+      </template>
     </UModal>
+
+    <ManageConfirmModal
+      v-if="isSuperAdmin && detailItem"
+      v-model:open="paidOpen"
+      :title="t('order.markPaid')"
+      tone="warning"
+      :confirm-text="t('order.fulfill')"
+      :loading="confirming"
+      :disabled="!detailItem.no || verifiedNo.trim() !== detailItem.no"
+      @confirm="markPaid"
+    >
+      <p>{{ t('order.manualHint') }}</p>
+      <p class="font-medium">{{ detailItem.userName }} #{{ detailItem.userId }} · ¥{{ detailItem.price }}</p>
+      <p class="break-all font-mono">{{ detailItem.no }}</p>
+      <UFormField :label="t('order.verifyNo')" class="mt-4">
+        <UInput v-model="verifiedNo" class="w-full" :disabled="confirming" autocomplete="off" />
+      </UFormField>
+    </ManageConfirmModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"

@@ -27,10 +27,10 @@ function onReset() {
     </div>
     <div class="manage-filter-actions">
       <slot name="actions">
-        <UButton type="button" color="neutral" variant="outline" @click="onReset">
+        <UButton type="button" color="neutral" variant="outline" icon="i-lucide-rotate-ccw" @click="onReset">
           {{ t('common.reset') }}
         </UButton>
-        <UButton type="button" @click="onSearch">
+        <UButton type="button" icon="i-lucide-search" @click="onSearch">
           {{ t('common.query') }}
         </UButton>
       </slot>
@@ -38,6 +38,8 @@ function onReset() {
         type="button"
         variant="link"
         class="manage-filter-toggle"
+        :aria-expanded="expanded"
+        :trailing-icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
         @click="expanded = !expanded"
       >
         {{ expanded ? t('common.collapseFilters') : t('common.expandFilters') }}

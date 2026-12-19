@@ -15,6 +15,8 @@ const { t } = useI18n()
 useHead({ title: () => t('ugc.pageTitle') })
 definePageMeta({ layout: 'console' })
 
+const { isSuperAdmin } = useAdminAccess()
+const growthReady = ref(false)
 const { notify } = useNotifyToast()
 const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
 
@@ -87,7 +89,8 @@ const fetchList = useClientListFetch(async () => {
 
 onMounted(() => {
   void fetchList()
-  void loadGrowth()
+  if (isSuperAdmin.value)
+    void loadGrowth()
 })
 watch(() => [page.value, pageSize.value, applied.value] as const, () => void fetchList(`q-${Date.now()}`), { deep: true })
 
@@ -117,9 +120,10 @@ async function loadGrowth() {
     }
     growth.tiers = { 30: pick('GrowthUgcPoints30', 100), 60: pick('GrowthUgcPoints60', 300), 120: pick('GrowthUgcPoints120', 500) }
     growth.viralLikes = pick('GrowthUgcViralLikes', 1000)
+    growthReady.value = true
   }
   catch {
-    // 读不到参数时按默认值预估
+    // 未能读取实际参数时隐藏奖励预估
   }
 }
 
@@ -130,7 +134,7 @@ const reviewing = ref<'' | 'approve' | 'reject'>('')
 const form = reactive({ tier: 30 as Tier, likes: '', remark: '', toBanner: false })
 const errors = reactive({ likes: '', remark: '' })
 const tierItems = computed(() => TIERS.map(tier => ({
-  label: t('ugc.tierLabel', { tier, points: growth.tiers[tier] }),
+  label: growthReady.value ? t('ugc.tierLabel', { tier, points: growth.tiers[tier] }) : t('ugc.tierShort', { tier }),
   value: tier,
 })))
 
@@ -298,7 +302,7 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
             <URadioGroup v-model="form.tier" :items="tierItems" value-key="value" orientation="horizontal" />
           </UFormField>
           <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('ugc.likes')" :help="t('ugc.likesHelp', { n: num(growth.viralLikes) })" :error="errors.likes || undefined">
+            <UFormField :label="t('ugc.likes')" :help="growthReady ? t('ugc.likesHelp', { n: num(growth.viralLikes) }) : undefined" :error="errors.likes || undefined">
               <UInput :model-value="form.likes" type="number" min="0" step="1" placeholder="0" class="w-full" @update:model-value="form.likes = String($event ?? '')" />
             </UFormField>
             <UFormField :label="t('ugc.toBanner')" :help="hasWork(reviewItem) ? t('ugc.toBannerHelp') : t('ugc.toBannerNoWork')">
@@ -311,7 +315,7 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
             <UTextarea v-model="form.remark" :rows="3" maxlength="255" class="w-full" />
           </UFormField>
 
-          <div class="rounded-lg border border-dashed border-zinc-200 p-3 text-sm dark:border-zinc-800">
+          <div v-if="growthReady" class="rounded-lg border border-dashed border-zinc-200 p-3 text-sm dark:border-zinc-800">
             <span class="font-medium">{{ t('ugc.previewPoints', { n: num(previewPoints) }) }}</span>
             <span class="ml-1 text-zinc-500">{{ t('ugc.previewViral', { n: num(growth.viralLikes) }) }}</span>
             <UBadge v-if="viralHit" color="error" variant="subtle" class="ml-2">{{ t('ugc.viralHit') }}</UBadge>

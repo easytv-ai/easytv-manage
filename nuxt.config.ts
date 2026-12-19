@@ -88,7 +88,8 @@ export default defineNuxtConfig({
   icon: {
     serverBundle: 'local',
     clientBundle: {
-      scan: true,
+      // 侧栏的图标定义在 TypeScript 导航表里，默认只扫描模板会漏掉。
+      scan: { globInclude: ['**/*.{vue,jsx,tsx,md,mdc,mdx,yml,yaml}', '**/utils/consoleAdminNav.ts'] },
       sizeLimitKb: 512,
     },
     fallbackToApi: false,

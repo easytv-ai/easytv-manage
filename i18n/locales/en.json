@@ -318,12 +318,12 @@
       "sidebarAria": "Admin navigation",
       "backToHome": "Back to overview",
       "openMenu": "Open menu",
-      "groupContent": "Content",
-      "groupStudio": "Studio",
-      "groupOps": "Operations",
-      "groupBilling": "Membership",
+      "groupContent": "Content & reviews",
+      "groupStudio": "Studio & assets",
+      "groupOps": "Growth & outreach",
+      "groupBilling": "Billing & plans",
       "groupModel": "Model config",
-      "groupUser": "Users",
+      "groupUser": "Users & teams",
       "groupOverview": "Overview",
       "dashboard": "Dashboard",
       "groupSystem": "System",
@@ -345,7 +345,7 @@
       "notice": "Notices",
       "notification": "Notifications",
       "system": "Settings",
-      "audit": "Usage logs",
+      "audit": "Audit log",
       "bonusCode": "Bonus codes",
       "ugc": "UGC submissions",
       "campaign": "Campaigns",
@@ -357,13 +357,17 @@
       "subject": "Subjects",
       "recharge": "Top-up records",
       "withdraw": "Withdrawals",
-      "bill": "Balance ledger"
+      "bill": "Balance ledger",
+      "groupLibrary": "Models & resources",
+      "search": "Search menu",
+      "hideMenu": "Hide sidebar",
+      "noResult": "No matching pages"
     }
   },
   "dashboard": {
     "pageTitle": "Dashboard",
     "title": "Dashboard",
-    "description": "Revenue, payment channels, refunds, generation volume, and user overview. Refreshes on each visit.",
+    "description": "Today’s performance and pending reviews.",
     "refresh": "Refresh",
     "loadFail": "Failed to load overview",
     "incomeToday": "Revenue today",
@@ -375,7 +379,7 @@
     "users": "Users",
     "usersSub": "{today} new today · {members} active members",
     "works": "Published works",
-    "worksSub": "{projects} projects · {canvases} canvases · {assets} assets",
+    "worksSub": "{projects} projects · {canvases} canvases · {assets} assets · {skills} skills",
     "pendingOrders": "Pending orders",
     "pendingOrdersSub": "{skills} published skills",
     "refundMonth": "Refunds this month",
@@ -418,7 +422,12 @@
       "pay_success": "First payment"
     },
     "partners": "Channel partners",
-    "partnersSub": "{pending} applications pending review"
+    "partnersSub": "{pending} applications pending review",
+    "trend": "Trends",
+    "queue": "Pending reviews",
+    "unavailable": "Unavailable",
+    "from": "Start date",
+    "to": "End date"
   },
   "creationMetrics": {
     "pageTitle": "Creation metrics",
@@ -769,7 +778,7 @@
     "roleRoot": "Super admin",
     "statusNormal": "Active",
     "statusDisabled": "Disabled",
-    "quota": "Balance",
+    "quota": "Available quota",
     "usedQuota": "Used",
     "requests": "Requests",
     "mobile": "Mobile",
@@ -850,7 +859,11 @@
     "stPaid": "Paid",
     "bizSignup": "Signup rebate",
     "bizRecharge": "Recharge rebate",
-    "bizRevoke": "Rebate voided"
+    "bizRevoke": "Rebate voided",
+    "adjustQuota": "Adjust user quota",
+    "quotaHint": "Enter raw quota units. Positive adds, negative deducts. Membership points are unaffected.",
+    "quotaInvalid": "Use a non-zero integer within the available quota.",
+    "quotaSaved": "User quota updated"
   },
   "work": {
     "pageTitle": "Works",
@@ -1401,7 +1414,7 @@
   "order": {
     "pageTitle": "Orders",
     "title": "Orders",
-    "description": "Review membership and point top-up orders. Paid orders can be refunded; pending orders can be closed.",
+    "description": "Search membership and points orders and verify their details.",
     "empty": "No orders yet",
     "emptyDesc": "Adjust filters and try again.",
     "loadFail": "Failed to load orders",
@@ -1424,7 +1437,12 @@
     "confirmRefund": "Refund order",
     "confirmClose": "Close order",
     "confirmRefundBody": "Refund order {no}? This cannot be undone.",
-    "confirmCloseBody": "Close order {no}? This cannot be undone."
+    "confirmCloseBody": "Close order {no}? This cannot be undone.",
+    "markPaid": "Record offline payment",
+    "manualHint": "Verify receipt first. This marks the order as paid and grants membership or points.",
+    "verifyNo": "Enter the full order number to confirm",
+    "fulfill": "Confirm and fulfill",
+    "paidSuccess": "Payment recorded and order fulfilled"
   },
   "wallet": {
     "pageTitle": "Wallets",

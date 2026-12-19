@@ -8,6 +8,7 @@ export interface ConsoleNavLink {
 export interface ConsoleNavGroup {
   titleKey: string
   icon: string
+  direct?: boolean
   links: ConsoleNavLink[]
 }
 
@@ -16,9 +17,9 @@ export const CONSOLE_ADMIN_NAV_GROUPS: ConsoleNavGroup[] = [
   {
     titleKey: 'console.nav.groupOverview',
     icon: 'i-lucide-layout-dashboard',
+    direct: true,
     links: [
       { to: '/dashboard', labelKey: 'console.nav.dashboard' },
-      { to: '/creation-metrics', labelKey: 'console.nav.creationMetrics' },
     ],
   },
   {
@@ -26,50 +27,40 @@ export const CONSOLE_ADMIN_NAV_GROUPS: ConsoleNavGroup[] = [
     icon: 'i-lucide-users',
     links: [
       { to: '/user', labelKey: 'console.nav.userList' },
-      { to: '/partner', labelKey: 'console.nav.partner' },
       { to: '/team', labelKey: 'console.nav.team' },
+      { to: '/partner', labelKey: 'console.nav.partner' },
     ],
   },
   {
     titleKey: 'console.nav.groupContent',
-    icon: 'i-lucide-clapperboard',
+    icon: 'i-lucide-shield-check',
     links: [
-      { to: '/work', labelKey: 'console.nav.work' },
-      { to: '/showcase', labelKey: 'console.nav.showcase' },
-      { to: '/skill', labelKey: 'console.nav.skill' },
-      { to: '/banner', labelKey: 'console.nav.banner' },
       { to: '/community-audit', labelKey: 'console.nav.communityAudit' },
       { to: '/ugc', labelKey: 'console.nav.ugc' },
+      { to: '/work', labelKey: 'console.nav.work' },
+      { to: '/showcase', labelKey: 'console.nav.showcase' },
+      { to: '/category', labelKey: 'console.nav.category' },
     ],
   },
   {
     titleKey: 'console.nav.groupStudio',
-    icon: 'i-lucide-folder-kanban',
+    icon: 'i-lucide-clapperboard',
     links: [
+      { to: '/creation-metrics', labelKey: 'console.nav.creationMetrics' },
       { to: '/project', labelKey: 'console.nav.project' },
-      { to: '/asset', labelKey: 'console.nav.asset' },
       { to: '/canvas', labelKey: 'console.nav.canvas' },
-      { to: '/subject', labelKey: 'console.nav.subject' },
+      { to: '/asset', labelKey: 'console.nav.asset' },
       { to: '/task', labelKey: 'console.nav.task' },
+      { to: '/subject', labelKey: 'console.nav.subject' },
     ],
   },
   {
-    titleKey: 'console.nav.groupBilling',
-    icon: 'i-lucide-wallet',
+    titleKey: 'console.nav.groupLibrary',
+    icon: 'i-lucide-library',
     links: [
-      { to: '/plan', labelKey: 'console.nav.plan' },
-      { to: '/order', labelKey: 'console.nav.order' },
-      { to: '/recharge', labelKey: 'console.nav.recharge' },
-      { to: '/withdraw', labelKey: 'console.nav.withdraw' },
-      { to: '/bill', labelKey: 'console.nav.bill' },
-      { to: '/wallet', labelKey: 'console.nav.wallet' },
-      { to: '/bonus-code', labelKey: 'console.nav.bonusCode', superAdminOnly: true },
-    ],
-  },
-  {
-    titleKey: 'console.nav.groupModel',
-    icon: 'i-lucide-cpu',
-    links: [
+      { to: '/skill', labelKey: 'console.nav.skill' },
+      { to: '/prompt', labelKey: 'console.nav.prompt' },
+      { to: '/style', labelKey: 'console.nav.style' },
       { to: '/model-price', labelKey: 'console.nav.modelPrice' },
     ],
   },
@@ -77,12 +68,23 @@ export const CONSOLE_ADMIN_NAV_GROUPS: ConsoleNavGroup[] = [
     titleKey: 'console.nav.groupOps',
     icon: 'i-lucide-megaphone',
     links: [
-      { to: '/category', labelKey: 'console.nav.category' },
-      { to: '/prompt', labelKey: 'console.nav.prompt' },
-      { to: '/style', labelKey: 'console.nav.style' },
+      { to: '/banner', labelKey: 'console.nav.banner' },
       { to: '/notice', labelKey: 'console.nav.notice' },
       { to: '/notification', labelKey: 'console.nav.notification' },
       { to: '/campaign', labelKey: 'console.nav.campaign', superAdminOnly: true },
+      { to: '/bonus-code', labelKey: 'console.nav.bonusCode', superAdminOnly: true },
+    ],
+  },
+  {
+    titleKey: 'console.nav.groupBilling',
+    icon: 'i-lucide-wallet',
+    links: [
+      { to: '/order', labelKey: 'console.nav.order' },
+      { to: '/recharge', labelKey: 'console.nav.recharge' },
+      { to: '/withdraw', labelKey: 'console.nav.withdraw' },
+      { to: '/bill', labelKey: 'console.nav.bill' },
+      { to: '/wallet', labelKey: 'console.nav.wallet' },
+      { to: '/plan', labelKey: 'console.nav.plan' },
     ],
   },
   {

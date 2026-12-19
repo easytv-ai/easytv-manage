@@ -4,7 +4,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+  <div class="flex min-h-screen flex-col bg-muted text-highlighted">
     <header class="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:px-6">
         <NuxtLink
@@ -20,6 +20,10 @@ const { t } = useI18n()
           >
           <span>{{ t('nav.console') }}</span>
         </NuxtLink>
+        <div class="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          <SiteLocaleSwitcher />
+        </div>
       </div>
     </header>
     <main class="flex flex-1 items-center justify-center px-4 py-12 sm:px-6 lg:px-8">

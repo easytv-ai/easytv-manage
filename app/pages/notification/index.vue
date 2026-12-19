@@ -7,6 +7,7 @@ const { t } = useI18n()
 useHead({ title: () => t('notification.pageTitle') })
 definePageMeta({ layout: 'console' })
 
+const { isSuperAdmin } = useAdminAccess()
 const route = useRoute()
 const { notify } = useNotifyToast()
 
@@ -133,7 +134,7 @@ async function loadTypes() {
 }
 
 async function saveTypes() {
-  if (typeSaving.value)
+  if (!isSuperAdmin.value || typeSaving.value)
     return
   typeSaving.value = true
   try {
@@ -317,7 +318,7 @@ async function confirm() {
           <h2 class="text-sm font-semibold">{{ t('notification.typeSwitch') }}</h2>
           <p class="mt-1 text-xs text-zinc-500">{{ t('notification.typeSwitchHint') }}</p>
         </div>
-        <UButton type="button" :loading="typeSaving" :disabled="typeSaving" @click="saveTypes">
+        <UButton v-if="isSuperAdmin" type="button" :loading="typeSaving" :disabled="typeSaving" @click="saveTypes">
           {{ typeSaving ? t('common.saving') : t('notification.saveSwitch') }}
         </UButton>
       </div>
@@ -330,7 +331,7 @@ async function confirm() {
             </span>
             <USwitch
               :model-value="typeEnabled[item.value]"
-              :disabled="typeSaving"
+              :disabled="!isSuperAdmin || typeSaving"
               @click.stop
               @update:model-value="typeEnabled[item.value] = $event"
             />

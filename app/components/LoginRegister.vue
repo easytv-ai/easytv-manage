@@ -79,9 +79,10 @@ async function onLoginSubmit() {
   <div class="w-full max-w-md">
     <UCard
       variant="outline"
-      class="shadow-sm dark:bg-zinc-900/50"
+      class="rounded-2xl shadow-xl shadow-zinc-900/5"
       :ui="{ body: 'p-6 sm:p-8 space-y-6' }"
     >
+      <img src="/favicon.svg" width="44" height="44" alt="">
       <h2 class="text-xl font-semibold text-zinc-900 dark:text-white">
         {{ t('auth.title') }}
       </h2>
@@ -91,6 +92,8 @@ async function onLoginSubmit() {
           <UInput
             v-model="loginForm.username"
             type="text"
+            size="lg"
+            icon="i-lucide-user"
             autocomplete="username"
             :placeholder="t('auth.usernamePh')"
             class="w-full"
@@ -101,6 +104,8 @@ async function onLoginSubmit() {
           <UInput
             v-model="loginForm.password"
             type="password"
+            size="lg"
+            icon="i-lucide-lock-keyhole"
             autocomplete="current-password"
             :placeholder="t('auth.passwordPh', { hint: passwordHint })"
             :maxlength="PASSWORD_MAX"

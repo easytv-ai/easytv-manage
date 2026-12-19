@@ -318,18 +318,18 @@
       "sidebarAria": "管理后台导航",
       "backToHome": "返回概览",
       "openMenu": "打开菜单",
-      "groupContent": "内容运营",
-      "groupStudio": "创作空间",
-      "groupOps": "运营配置",
-      "groupBilling": "会员与积分",
+      "groupContent": "内容与审核",
+      "groupStudio": "创作与资产",
+      "groupOps": "运营与增长",
+      "groupBilling": "交易与会员",
       "groupModel": "模型配置",
-      "groupUser": "用户管理",
-      "groupOverview": "概况",
+      "groupUser": "用户与团队",
+      "groupOverview": "数据概览",
       "dashboard": "数据看板",
-      "groupSystem": "系统",
+      "groupSystem": "系统管理",
       "userList": "用户列表",
       "plan": "套餐配置",
-      "order": "充值订单",
+      "order": "支付订单",
       "wallet": "会员积分",
       "modelPrice": "模型定价",
       "work": "作品管理",
@@ -345,7 +345,7 @@
       "notice": "公告管理",
       "notification": "通知管理",
       "system": "系统设置",
-      "audit": "使用日志",
+      "audit": "操作审计",
       "bonusCode": "口令红包",
       "ugc": "站外投稿",
       "campaign": "活动管理",
@@ -357,13 +357,17 @@
       "subject": "主体库",
       "recharge": "充值记录",
       "withdraw": "提现审核",
-      "bill": "资金流水"
+      "bill": "资金流水",
+      "groupLibrary": "模型与资源",
+      "search": "搜索菜单",
+      "hideMenu": "收起侧栏",
+      "noResult": "没有匹配的菜单"
     }
   },
   "dashboard": {
     "pageTitle": "数据看板",
     "title": "数据看板",
-    "description": "收入、渠道拆分、退款、生成量与用户概况，每次进入刷新。",
+    "description": "查看今日经营数据和待处理的审核事项。",
     "refresh": "刷新",
     "loadFail": "概况加载失败",
     "incomeToday": "今日收入",
@@ -375,7 +379,7 @@
     "users": "用户",
     "usersSub": "今日新增 {today} · 有效会员 {members}",
     "works": "已发布作品",
-    "worksSub": "项目 {projects} · 画布 {canvases} · 资产 {assets}",
+    "worksSub": "项目 {projects} · 画布 {canvases} · 资产 {assets} · 技能 {skills}",
     "pendingOrders": "待支付订单",
     "pendingOrdersSub": "上架 Skill {skills}",
     "refundMonth": "本月退款",
@@ -418,7 +422,12 @@
       "pay_success": "首次付费"
     },
     "partners": "渠道伙伴",
-    "partnersSub": "待审 {pending} 个申请"
+    "partnersSub": "待审 {pending} 个申请",
+    "trend": "业务趋势",
+    "queue": "待审核",
+    "unavailable": "获取失败",
+    "from": "开始日期",
+    "to": "结束日期"
   },
   "creationMetrics": {
     "pageTitle": "创作指标",
@@ -769,7 +778,7 @@
     "roleRoot": "超级管理员",
     "statusNormal": "正常",
     "statusDisabled": "禁用",
-    "quota": "余额",
+    "quota": "可用额度",
     "usedQuota": "已用额度",
     "requests": "请求次数",
     "mobile": "手机号",
@@ -850,7 +859,11 @@
     "stPaid": "已付费",
     "bizSignup": "注册返",
     "bizRecharge": "充值返",
-    "bizRevoke": "返利作废"
+    "bizRevoke": "返利作废",
+    "adjustQuota": "调整用户额度",
+    "quotaHint": "按原始额度单位填写，正数增加，负数扣减。会员积分保持不变。",
+    "quotaInvalid": "请输入非零整数，扣减不能超过可用额度。",
+    "quotaSaved": "用户额度已更新"
   },
   "work": {
     "pageTitle": "作品管理",
@@ -1399,9 +1412,9 @@
     "teamSeatRateInvalid": "团队席位折扣系数需大于 0 且不超过 1"
   },
   "order": {
-    "pageTitle": "充值订单",
-    "title": "充值订单",
-    "description": "查看开通会员和积分充值订单，已支付订单可退款，待支付订单可关闭。",
+    "pageTitle": "支付订单",
+    "title": "支付订单",
+    "description": "查询会员和积分订单，在详情中核对订单信息。",
     "empty": "暂无订单数据",
     "emptyDesc": "请调整筛选条件后重试。",
     "loadFail": "订单列表加载失败",
@@ -1424,7 +1437,12 @@
     "confirmRefund": "确认退款",
     "confirmClose": "确认关闭订单",
     "confirmRefundBody": "确定要退款订单 {no} 吗？该操作不可撤销。",
-    "confirmCloseBody": "确定要关闭订单 {no} 吗？该操作不可撤销。"
+    "confirmCloseBody": "确定要关闭订单 {no} 吗？该操作不可撤销。",
+    "markPaid": "手动确认收款",
+    "manualHint": "仅在核实到账后操作。确认将标记订单已支付，并发放对应的会员权益或积分。",
+    "verifyNo": "输入完整订单号以确认",
+    "fulfill": "确认到账并发放权益",
+    "paidSuccess": "已确认收款并履约"
   },
   "wallet": {
     "pageTitle": "会员积分",

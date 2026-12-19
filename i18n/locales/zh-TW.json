@@ -318,18 +318,18 @@
       "sidebarAria": "管理後台導覽",
       "backToHome": "返回概覽",
       "openMenu": "開啟選單",
-      "groupContent": "內容營運",
-      "groupStudio": "創作空間",
-      "groupOps": "營運配置",
-      "groupBilling": "會員與積分",
+      "groupContent": "內容與審核",
+      "groupStudio": "創作與資產",
+      "groupOps": "營運與增長",
+      "groupBilling": "交易與會員",
       "groupModel": "模型配置",
-      "groupUser": "用戶管理",
-      "groupOverview": "概況",
+      "groupUser": "用戶與團隊",
+      "groupOverview": "數據概覽",
       "dashboard": "數據看板",
-      "groupSystem": "系統",
+      "groupSystem": "系統管理",
       "userList": "用戶列表",
       "plan": "套餐配置",
-      "order": "儲值訂單",
+      "order": "支付訂單",
       "wallet": "會員積分",
       "modelPrice": "模型定價",
       "work": "作品管理",
@@ -345,7 +345,7 @@
       "notice": "公告管理",
       "notification": "通知管理",
       "system": "系統設定",
-      "audit": "使用日誌",
+      "audit": "操作稽核",
       "bonusCode": "口令紅包",
       "ugc": "站外投稿",
       "campaign": "活動管理",
@@ -357,13 +357,17 @@
       "subject": "主體庫",
       "recharge": "充值記錄",
       "withdraw": "提現審核",
-      "bill": "資金流水"
+      "bill": "資金流水",
+      "groupLibrary": "模型與資源",
+      "search": "搜尋選單",
+      "hideMenu": "收合側欄",
+      "noResult": "沒有符合的選單"
     }
   },
   "dashboard": {
     "pageTitle": "資料看板",
     "title": "資料看板",
-    "description": "收入、渠道拆分、退款、生成量與用戶概況，每次進入重新整理。",
+    "description": "查看今日營運數據和待審核項目。",
     "refresh": "重新整理",
     "loadFail": "概況載入失敗",
     "incomeToday": "今日收入",
@@ -375,7 +379,7 @@
     "users": "用戶",
     "usersSub": "今日新增 {today} · 有效會員 {members}",
     "works": "已發佈作品",
-    "worksSub": "專案 {projects} · 畫布 {canvases} · 資產 {assets}",
+    "worksSub": "專案 {projects} · 畫布 {canvases} · 資產 {assets} · 技能 {skills}",
     "pendingOrders": "待支付訂單",
     "pendingOrdersSub": "上架 Skill {skills}",
     "refundMonth": "本月退款",
@@ -418,7 +422,12 @@
       "pay_success": "首次付費"
     },
     "partners": "渠道夥伴",
-    "partnersSub": "待審 {pending} 個申請"
+    "partnersSub": "待審 {pending} 個申請",
+    "trend": "業務趨勢",
+    "queue": "待審核",
+    "unavailable": "載入失敗",
+    "from": "開始日期",
+    "to": "結束日期"
   },
   "creationMetrics": {
     "pageTitle": "創作指標",
@@ -769,7 +778,7 @@
     "roleRoot": "超級管理員",
     "statusNormal": "正常",
     "statusDisabled": "禁用",
-    "quota": "餘額",
+    "quota": "可用額度",
     "usedQuota": "已用額度",
     "requests": "請求次數",
     "mobile": "手機號",
@@ -850,7 +859,11 @@
     "stPaid": "已付費",
     "bizSignup": "註冊返",
     "bizRecharge": "充值返",
-    "bizRevoke": "返利作废"
+    "bizRevoke": "返利作废",
+    "adjustQuota": "調整用戶額度",
+    "quotaHint": "按原始額度單位填寫，正數增加，負數扣減。會員點數保持不變。",
+    "quotaInvalid": "請輸入非零整數，扣減不能超過可用額度。",
+    "quotaSaved": "用戶額度已更新"
   },
   "work": {
     "pageTitle": "作品管理",
@@ -1399,9 +1412,9 @@
     "teamSeatRateInvalid": "團隊席位折扣係數須大於 0 且不超過 1"
   },
   "order": {
-    "pageTitle": "儲值訂單",
-    "title": "儲值訂單",
-    "description": "查看開通會員和積分儲值訂單，已支付訂單可退款，待支付訂單可關閉。",
+    "pageTitle": "支付訂單",
+    "title": "支付訂單",
+    "description": "查詢會員和點數訂單，在詳情中核對訂單資訊。",
     "empty": "暫無訂單資料",
     "emptyDesc": "請調整篩選條件後重試。",
     "loadFail": "订單列表加载失败",
@@ -1424,7 +1437,12 @@
     "confirmRefund": "確認退款",
     "confirmClose": "確認關闭订單",
     "confirmRefundBody": "确定要退款订單 {no} 吗？该操作不可撤销。",
-    "confirmCloseBody": "确定要關闭订單 {no} 吗？该操作不可撤销。"
+    "confirmCloseBody": "确定要關闭订單 {no} 吗？该操作不可撤销。",
+    "markPaid": "手動確認收款",
+    "manualHint": "僅在核實到帳後操作。確認將標記訂單已支付，並發放會員權益或點數。",
+    "verifyNo": "輸入完整訂單編號以確認",
+    "fulfill": "確認到帳並發放權益",
+    "paidSuccess": "已確認收款並履約"
   },
   "wallet": {
     "pageTitle": "會員積分",

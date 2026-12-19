@@ -632,7 +632,22 @@ function fmtFactor(value: number) {
   return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100)
 }
 
-function openEdit(item: PriceRow) {
+const openingId = ref<number | null>(null)
+
+async function openEdit(row: PriceRow) {
+  if (!isSuperAdmin.value || openingId.value !== null)
+    return
+  openingId.value = row.id
+  const raw = await adminModelPriceApi.getById(row.id).finally(() => {
+    openingId.value = null
+  })
+  if (formOpen.value)
+    return
+  if (!isOk(raw) || raw.data?.id !== row.id) {
+    notify(raw?.message || t('modelPrice.loadFail'), 'error')
+    return
+  }
+  const item = toRow(raw.data, new Set(gatewayModels.value.map(model => model.model)))
   editing.value = item
   Object.assign(form, {
     model: item.model,
@@ -853,9 +868,8 @@ async function confirmImport() {
     </Teleport>
 
     <ManagePageHeader :page-title="t('modelPrice.title')" :page-description="t('modelPrice.description')">
-      <template #actions>
+      <template v-if="isSuperAdmin" #actions>
         <UButton
-          v-if="isSuperAdmin"
           type="button"
           color="neutral"
           variant="outline"
@@ -867,7 +881,6 @@ async function confirmImport() {
           {{ fetching ? t('modelPrice.fetching') : t('modelPrice.fetch') }}
         </UButton>
         <UButton
-          v-if="isSuperAdmin"
           type="button"
           color="neutral"
           variant="outline"
@@ -878,7 +891,6 @@ async function confirmImport() {
           {{ t('modelPrice.importUnpriced') }}
         </UButton>
         <UButton
-          v-if="isSuperAdmin"
           type="button"
           color="neutral"
           variant="outline"
@@ -891,7 +903,6 @@ async function confirmImport() {
           {{ syncingAll ? t('modelPrice.syncing') : t('modelPrice.syncGatewayAll') }}
         </UButton>
         <UButton
-          v-if="isSuperAdmin"
           type="button"
           color="neutral"
           variant="outline"
@@ -904,7 +915,6 @@ async function confirmImport() {
           {{ autoLabeling ? t('modelPrice.autoLabeling') : t('modelPrice.autoLabels') }}
         </UButton>
         <UButton
-          v-if="isSuperAdmin"
           type="button"
           color="neutral"
           variant="outline"
@@ -969,7 +979,7 @@ async function confirmImport() {
     </div>
 
     <div
-      v-if="unpriced.length"
+      v-if="isSuperAdmin && unpriced.length"
       class="mb-4 flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/40 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="min-w-0">
@@ -1064,12 +1074,12 @@ async function confirmImport() {
               </th>
               <th class="w-[1%] whitespace-nowrap px-3 py-3">{{ t('modelPrice.colGateway') }}</th>
               <th class="w-[1%] whitespace-nowrap px-3 py-3">{{ t('modelPrice.colStatus') }}</th>
-              <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-3 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
+              <th v-if="isSuperAdmin" class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-3 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
             <tr v-for="item in pageRows" :key="item.id" class="group hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
-              <td class="max-w-0 w-full px-4 py-3">
+              <td class="w-full min-w-44 max-w-0 px-4 py-3">
                 <div class="truncate font-mono text-sm" :title="item.model">{{ item.model }}</div>
                 <div
                   v-if="item.label && item.label !== item.model"
@@ -1113,9 +1123,9 @@ async function confirmImport() {
               <td class="w-[1%] whitespace-nowrap px-3 py-3">
                 <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('modelPrice.statusOn') : t('modelPrice.statusOff') }}</UBadge>
               </td>
-              <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-3 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
+              <td v-if="isSuperAdmin" class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-3 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                 <div class="flex w-max flex-nowrap gap-1">
-                  <UButton type="button" size="sm" variant="soft" @click="openEdit(item)">{{ t('common.edit') }}</UButton>
+                  <UButton type="button" size="sm" variant="soft" :loading="openingId === item.id" :disabled="openingId !== null" @click="openEdit(item)">{{ t('common.edit') }}</UButton>
                   <UButton v-if="isSuperAdmin" type="button" size="sm" variant="soft" color="neutral" :loading="syncingId === item.id" :disabled="syncingId === item.id" :title="t('modelPrice.syncGatewayHelp')" @click="syncGatewayOne(item)">{{ t('modelPrice.syncGateway') }}</UButton>
                   <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item, 'status')">
                     {{ item.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable') }}

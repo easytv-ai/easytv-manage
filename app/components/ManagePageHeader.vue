@@ -32,14 +32,14 @@ const hasDescription = computed(
 </script>
 
 <template>
-  <div v-bind="$attrs" class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-    <div>
-      <h1 class="text-xl font-semibold text-zinc-900 dark:text-white sm:text-2xl">
+  <div v-bind="$attrs" class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0 flex-auto sm:basis-72">
+      <h1 class="text-xl font-semibold tracking-tight text-zinc-900 dark:text-white sm:text-2xl">
         {{ resolvedTitle }}
       </h1>
       <p
         v-if="hasDescription || $slots.description"
-        class="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400"
+        class="mt-1 max-w-3xl text-sm leading-relaxed text-muted"
       >
         <slot name="description">
           {{ resolvedDescription }}
@@ -48,7 +48,7 @@ const hasDescription = computed(
     </div>
     <div
       v-if="$slots.actions"
-      class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-6 sm:w-auto sm:shrink-0 sm:justify-end [&_button]:w-auto"
+      class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:max-w-full sm:justify-end [&_button]:w-auto"
     >
       <slot name="actions" />
     </div>

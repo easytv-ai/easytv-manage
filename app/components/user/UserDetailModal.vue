@@ -10,7 +10,43 @@ const open = defineModel<boolean>('open', { default: false })
 
 const props = defineProps<{
   userId: number | null
+  allowQuota?: boolean
 }>()
+
+const emit = defineEmits<{ adjusted: [] }>()
+const { isSuperAdmin } = useAdminAccess()
+const editing = ref(false)
+const confirming = ref(false)
+const saving = ref(false)
+const delta = ref('')
+const remark = ref('')
+const amount = computed(() => Number(delta.value))
+const valid = computed(() => /^[-+]?\d+$/.test(delta.value.trim())
+  && Number.isSafeInteger(amount.value) && amount.value !== 0
+  && Number.isSafeInteger(user.value?.quota)
+  && Number.isSafeInteger(user.value.quota + amount.value)
+  && user.value.quota + amount.value >= 0)
+
+async function adjust() {
+  if (!isSuperAdmin.value || !props.allowQuota || !valid.value || !confirming.value || saving.value)
+    return
+  const id = user.value.id
+  saving.value = true
+  try {
+    const result = await userApi.adjustQuota(id, amount.value, remark.value.trim())
+    if (!isOk(result)) {
+      notify(result?.message || t('common.opFail'), 'error')
+      return
+    }
+    notify(t('user.quotaSaved'))
+    emit('adjusted')
+    await load(id)
+  }
+  finally {
+    saving.value = false
+    confirming.value = false
+  }
+}
 
 const { t } = useI18n()
 const { notify } = useNotifyToast()
@@ -46,6 +82,10 @@ function identityText(item: any) {
 }
 
 async function load(id: number) {
+  editing.value = false
+  confirming.value = false
+  delta.value = ''
+  remark.value = ''
   const mySeq = ++seq
   loading.value = true
   failed.value = false
@@ -77,6 +117,8 @@ watch(() => [open.value, props.userId] as const, ([visible, id]) => {
 <template>
   <UModal
     v-model:open="open"
+    :dismissible="!saving"
+    :close="!saving"
     :title="user?.nickname || t('user.detailTitle')"
     :description="user ? `#${user.id}` : (userId ? `#${userId}` : undefined)"
     :ui="{ content: 'w-[min(96vw,32rem)]' }"
@@ -109,6 +151,23 @@ watch(() => [open.value, props.userId] as const, ([visible, id]) => {
           <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
             <div class="text-xs text-zinc-500">{{ t('user.requests') }}</div>
             <p class="mt-1 font-semibold tabular-nums">{{ num(user.request_count) }}</p>
+          </div>
+        </div>
+
+        <div v-if="allowQuota && isSuperAdmin && Number.isSafeInteger(user.quota)">
+          <UButton v-if="!editing" variant="soft" icon="i-lucide-sliders-horizontal" @click="editing = true">{{ t('user.adjustQuota') }}</UButton>
+          <div v-else class="space-y-3 rounded-xl bg-muted p-4">
+            <UFormField :label="t('user.adjustQuota')" :help="t('user.quotaHint')" :error="delta && !valid ? t('user.quotaInvalid') : undefined">
+              <UInput v-model="delta" placeholder="+100 / -100" class="w-full" :disabled="confirming" />
+            </UFormField>
+            <UFormField :label="t('user.remark')">
+              <UInput v-model="remark" class="w-full" maxlength="200" :disabled="confirming" />
+            </UFormField>
+            <p v-if="valid" class="font-semibold tabular-nums">#{{ user.id }} · {{ num(user.quota) }} → {{ num(user.quota + amount) }}</p>
+            <div class="flex justify-end gap-2">
+              <UButton variant="outline" color="neutral" @click="editing = false">{{ t('common.cancel') }}</UButton>
+              <UButton :disabled="!valid" @click="confirming = true">{{ t('common.next') }}</UButton>
+            </div>
           </div>
         </div>
 
@@ -172,4 +231,18 @@ watch(() => [open.value, props.userId] as const, ([visible, id]) => {
       </div>
     </template>
   </UModal>
+
+  <ManageConfirmModal
+    v-if="allowQuota && isSuperAdmin && user"
+    v-model:open="confirming"
+    :title="t('user.adjustQuota')"
+    :tone="amount < 0 ? 'error' : 'primary'"
+    :loading="saving"
+    :disabled="!valid"
+    @confirm="adjust"
+  >
+    <p>{{ user.nickname || user.username }} #{{ user.id }}</p>
+    <p>{{ t('user.quota') }} {{ num(user.quota) }} → {{ num(user.quota + amount) }} ({{ amount > 0 ? '+' : '' }}{{ num(amount) }})</p>
+    <p v-if="remark" class="break-words">{{ remark }}</p>
+  </ManageConfirmModal>
 </template>

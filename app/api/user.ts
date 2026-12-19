@@ -33,6 +33,10 @@ export const user = {
     return http.put(`/admin/user/${id}/bind`, body)
   },
 
+  adjustQuota(id: number, delta: number, remark: string) {
+    return http.post(`/admin/user/${id}/quota`, { delta, remark })
+  },
+
   /** 注销：DELETE /admin/user/:id */
   delete(id: number) {
     return http.delete(`/admin/user/${id}`)

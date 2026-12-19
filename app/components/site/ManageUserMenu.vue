@@ -78,17 +78,17 @@ async function onLogout() {
     >
       <button
         type="button"
-        class="flex max-w-[min(100%,14rem)] items-center gap-2.5 rounded-lg border border-zinc-200 bg-zinc-50/80 py-1.5 pl-1.5 pr-2.5 text-left transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:bg-zinc-800"
+        class="flex max-w-56 items-center gap-2 rounded-lg p-1 text-left transition hover:bg-muted"
         :aria-label="t('nav.userMenu')"
         :disabled="loggingOut"
       >
         <span
           class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-          :class="isSuperAdmin ? 'bg-amber-600 dark:bg-amber-500' : 'bg-blue-600 dark:bg-blue-500'"
+          :class="isSuperAdmin ? 'bg-indigo-600' : 'bg-blue-600 dark:bg-blue-500'"
         >
           {{ userInitial }}
         </span>
-        <span class="min-w-0 flex-1 text-left">
+        <span class="hidden min-w-0 flex-1 text-left sm:block">
           <span class="flex items-center gap-1.5">
             <span class="max-w-[5rem] truncate text-sm font-medium text-zinc-900 sm:max-w-[9rem] dark:text-zinc-50">
               {{ displayName }}
@@ -122,7 +122,7 @@ async function onLogout() {
           <div class="mb-3 flex items-start gap-3">
             <span
               class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-              :class="isSuperAdmin ? 'bg-amber-600 dark:bg-amber-500' : 'bg-blue-600 dark:bg-blue-500'"
+              :class="isSuperAdmin ? 'bg-indigo-600' : 'bg-blue-600 dark:bg-blue-500'"
             >
               {{ userInitial }}
             </span>

@@ -10,6 +10,7 @@ definePageMeta({ layout: 'console' })
 
 const localePath = useLocalePath()
 const route = useRoute()
+const { isSuperAdmin } = useAdminAccess()
 const { notify } = useNotifyToast()
 
 const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
@@ -132,18 +133,40 @@ function openAdjust(item: AdminWallet) {
   adjustOpen.value = true
 }
 
-async function openLog(item: AdminWallet) {
+const logPage = ref(1)
+const logSize = ref(10)
+const logTotal = ref(0)
+const logLoading = ref(false)
+const logFailed = ref(false)
+let logSeq = 0
+
+function openLog(item: AdminWallet) {
   current.value = item
+  logPage.value = 1
+  logTotal.value = 0
   currentLogs.value = []
   logOpen.value = true
-  const raw = await adminWalletApi.logs({ user_id: item.userId, page: 1, page_size: 50 })
+}
+
+watch(logSize, () => { logPage.value = 1 })
+watch([logOpen, logPage, logSize], async () => {
+  const seq = ++logSeq
+  if (!logOpen.value || !current.value)
+    return
+  logLoading.value = true
+  logFailed.value = false
+  const raw = await adminWalletApi.logs({ user_id: current.value.userId, page: logPage.value, page_size: logSize.value })
+  if (seq !== logSeq)
+    return
+  logLoading.value = false
   const parsed = parsePaged(raw)
   if (!parsed) {
-    notify(raw?.message ?? t('wallet.logFail'), 'error')
+    logFailed.value = true
     return
   }
+  logTotal.value = parsed.total
   currentLogs.value = parsed.items.map(toLog)
-}
+})
 
 function validateAdjust() {
   adjustErrors.amount = toPositiveInt(adjustForm.amount) ? '' : t('wallet.amountRequired')
@@ -159,7 +182,7 @@ function requestAdjust() {
 }
 
 async function confirmAdjust() {
-  if (!current.value)
+  if (!isSuperAdmin.value || !current.value || adjustSaving.value)
     return
   adjustSaving.value = true
   try {
@@ -222,7 +245,7 @@ async function confirmAdjust() {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 font-medium">{{ item.points }}</td>
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div class="flex w-max flex-nowrap gap-1">
-                    <UButton type="button" size="sm" variant="soft" @click="openAdjust(item)">{{ t('wallet.adjust') }}</UButton>
+                    <UButton v-if="isSuperAdmin" type="button" size="sm" variant="soft" @click="openAdjust(item)">{{ t('wallet.adjust') }}</UButton>
                     <UButton type="button" size="sm" variant="soft" @click="openLog(item)">{{ t('wallet.log') }}</UButton>
                     <UButton type="button" size="sm" variant="soft" @click="() => { void gotoOrder(item.userId) }">{{ t('wallet.orders') }}</UButton>
                   </div>
@@ -273,7 +296,9 @@ async function confirmAdjust() {
 
     <UModal v-model:open="logOpen" :title="t('wallet.logTitle')" :ui="{ content: 'w-[min(96vw,40rem)]' }">
       <template #body>
-        <UEmpty v-if="!currentLogs.length" icon="i-lucide-list" :title="t('wallet.logEmptyTitle')" :description="t('wallet.logEmpty')" />
+        <div v-if="logLoading" class="py-12 text-center text-sm text-muted">{{ t('common.loading') }}</div>
+        <UEmpty v-else-if="logFailed" icon="i-lucide-cloud-off" :title="t('wallet.logFail')" />
+        <UEmpty v-else-if="!currentLogs.length" icon="i-lucide-list" :title="t('wallet.logEmptyTitle')" :description="t('wallet.logEmpty')" />
         <div v-else class="overflow-x-auto">
           <table class="w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
             <thead class="text-left text-xs text-zinc-500">
@@ -298,6 +323,7 @@ async function confirmAdjust() {
             </tbody>
           </table>
         </div>
+        <ConsoleTablePagination v-model:page="logPage" v-model:page-size="logSize" :total="logTotal" :disabled="logLoading" />
       </template>
     </UModal>
   </div>

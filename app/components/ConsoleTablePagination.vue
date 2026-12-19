@@ -22,12 +22,12 @@ const sizeItems = computed(() => props.pageSizeItems ?? consolePageSizeSelectIte
 <template>
   <div
     v-if="total > 0"
-    class="console-table-pagination flex shrink-0 items-center justify-between gap-3 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950"
+    class="console-table-pagination flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950"
   >
     <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
       {{ t('common.totalItems', { total }) }}
     </span>
-    <div class="flex flex-wrap items-center justify-end gap-2">
+    <div class="flex max-w-full flex-wrap items-center justify-end gap-2 overflow-x-auto p-1">
       <UPagination
         v-model:page="page"
         :total="total"

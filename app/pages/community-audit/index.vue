@@ -18,7 +18,7 @@ const rows = ref<AdminAudit[]>([])
 const draft = reactive({
   keyword: '',
   type: 'report' as AuditType,
-  status: '__all__',
+  status: useRoute().query.status === '0' ? '0' : '__all__',
 })
 const applied = ref({ ...draft })
 type ConfirmAction = 'pass' | 'reject' | 'hide' | 'restore' | 'delete'
@@ -276,7 +276,7 @@ function watchUrl(audit: AdminAudit) {
         <ManageFilterField :label="t('common.type')">
           <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
         </ManageFilterField>
-        <ManageFilterField :label="t('common.status')">
+        <ManageFilterField :label="t('common.status')" :value="draft.status">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>

@@ -162,6 +162,9 @@ export const adminModelPriceApi = {
   list(query: Record<string, unknown> = {}) {
     return http.get('/admin/model-price', query)
   },
+  getById(id: number) {
+    return http.get(`/admin/model-price/${id}`)
+  },
   create(data: ModelPricePayload) {
     return http.post('/admin/model-price', data)
   },

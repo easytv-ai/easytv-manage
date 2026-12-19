@@ -3,7 +3,7 @@ const OVERLAY = 'bg-zinc-950/45 backdrop-blur-[3px]'
 export default {
   ui: {
     colors: {
-      primary: 'blue',
+      primary: 'indigo',
       neutral: 'zinc',
     },
     modal: {
