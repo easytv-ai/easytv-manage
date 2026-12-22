@@ -8,6 +8,12 @@ const { isSuperAdmin } = useAdminAccess()
 const { notify } = useNotifyToast()
 const label = (key: string) => t('asset.migration.' + key)
 const status = shallowRef<LegacyMigrationStatus>()
+const legacyProjects = computed(() => {
+  const count = status.value?.legacy_projects
+  if (status.value?.auto_project_enrollment === true && typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
+    return count
+  return undefined
+})
 const last = shallowRef<LegacyMigrationReport>()
 const trial = shallowRef<LegacyMigrationReport>()
 const report = computed(() => trial.value ?? last.value)
@@ -121,11 +127,17 @@ async function register() {
     </div>
 
     <p v-if="!status && operation !== 'load'" role="alert" class="text-sm text-error">{{ label('loadFailed') }}</p>
-    <div v-if="status" class="rounded-lg bg-elevated/50 p-3 text-sm">
-      <p class="font-medium tabular-nums">
-        {{ t('asset.migration.pending', { assets: status.pending_assets, projects: status.pending_projects }) }}
-      </p>
-      <p class="mt-1 text-muted">{{ label('timing') }}</p>
+    <div v-if="status" class="space-y-3 rounded-lg bg-elevated/50 p-3 text-sm">
+      <div v-if="legacyProjects !== undefined">
+        <p class="font-medium tabular-nums">{{ t('asset.migration.legacyProjects', { projects: legacyProjects }) }}</p>
+        <p class="mt-1 text-muted">{{ label('autoProjects') }}</p>
+      </div>
+      <div v-if="!status.enabled || status.pending_assets || status.pending_projects || legacyProjects === undefined">
+        <p class="font-medium tabular-nums">
+          {{ t('asset.migration.pending', { assets: status.pending_assets, projects: status.pending_projects }) }}
+        </p>
+        <p v-if="!status.enabled" class="mt-1 text-muted">{{ label('timing') }}</p>
+      </div>
     </div>
     <p v-if="last" class="text-sm text-muted">
       {{ t('asset.migration.last', { time: formatUnix(last.created_at), assets: eligibleAssets(last), projects: last.eligible_projects }) }}
@@ -175,7 +187,7 @@ async function register() {
             {{ label(canRegister ? 'skip' : 'next') }}
           </UButton>
           <UButton
-            v-if="trial && hasCandidates && isSuperAdmin" :disabled="!canRegister" :loading="operation === 'confirm'"
+            v-if="trial && hasCandidates && isSuperAdmin && !status?.enabled && !policy.enabled" :disabled="!canRegister" :loading="operation === 'confirm'"
             @click="confirming = true"
           >
             {{ label('register') }}

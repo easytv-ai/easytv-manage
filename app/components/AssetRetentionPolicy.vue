@@ -3,7 +3,14 @@ import { storageSize } from '~/utils/storage-size'
 import { adminAssetApi, formatUnix, type RetentionPolicy } from '~/api/creative'
 import AssetLegacyMigration from '~/components/AssetLegacyMigration.vue'
 
-type Response = { policy: RetentionPolicy, automatic_available: boolean, purge_disabled: boolean }
+type Response = {
+  policy: RetentionPolicy
+  automatic_available: boolean
+  purge_disabled: boolean
+  manual_project_purge_disabled?: boolean
+  queue_consumer_available?: boolean
+  auto_after?: number
+}
 type Preview = { scanned: number, eligible: number, protected: number, unresolved: number, bytes: number, expiring: number, limited: boolean }
 const fields = [
   ['generated_days', 1, 3650],
@@ -25,6 +32,10 @@ const confirming = ref(false)
 const previewing = ref(false)
 const policy = ref<Response>()
 const draft = ref<RetentionPolicy>()
+const noticeUntil = computed(() => {
+  const start = policy.value?.auto_after
+  return policy.value?.policy.enabled && start && start * 1000 > Date.now() ? formatUnix(start) : ''
+})
 const preview = ref<Preview>()
 const migrating = ref(false)
 const policyBusy = computed(() => loading.value || saving.value || previewing.value)
@@ -104,10 +115,24 @@ onMounted(load)
             <template v-if="policy.policy.created_at"> · #{{ policy.policy.actor_id }} · {{ formatUnix(policy.policy.created_at) }}</template>
           </span>
         </div>
+        <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <UBadge :color="policy.policy.enabled ? 'success' : 'neutral'" variant="subtle">
+            {{ label(policy.policy.enabled ? 'expiryOn' : 'expiryOff') }}
+          </UBadge>
+          <UBadge v-if="policy.queue_consumer_available != null" :color="policy.queue_consumer_available ? 'success' : 'warning'" variant="subtle">
+            {{ label(policy.queue_consumer_available ? 'queueOn' : 'queueOff') }}
+          </UBadge>
+          <span v-if="noticeUntil" class="text-muted">{{ t('asset.retention.noticeUntil', { time: noticeUntil }) }}</span>
+        </div>
         <UAlert
           v-if="!policy.automatic_available || policy.purge_disabled"
           class="mb-4" color="warning" variant="soft" icon="i-lucide-pause"
           :title="label(policy.purge_disabled ? 'pausedAll' : 'pausedAuto')"
+          :description="label('pausedHint')"
+        />
+        <UAlert
+          v-if="policy.manual_project_purge_disabled" class="mb-4" color="warning" variant="soft"
+          icon="i-lucide-pause" :title="label('manualPaused')"
         />
         <form @submit.prevent="canSave && (confirming = true)">
           <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -115,6 +140,16 @@ onMounted(load)
               <UInput v-model.number="draft[key]" class="w-full" required type="number" :min="min" :max="max" :step="1" :disabled="busy || !isSuperAdmin" />
             </UFormField>
           </div>
+          <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
+            <dt class="font-medium">{{ label('sourcePolicy') }}</dt>
+            <dd class="text-muted">{{ label('sourcePolicyHint') }}</dd>
+            <dt class="font-medium">{{ label('project_days') }}</dt>
+            <dd class="text-muted">{{ label('projectHint') }}</dd>
+            <dt class="font-medium">{{ label('manualRemoval') }}</dt>
+            <dd class="text-muted">{{ label('manualRemovalHint') }}</dd>
+            <dt class="font-medium">{{ label('switchScope') }}</dt>
+            <dd class="text-muted">{{ label('switchHint') }}</dd>
+          </dl>
           <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p class="max-w-3xl text-sm text-muted">{{ label('effective') }}</p>
             <UButton v-if="isSuperAdmin" type="submit" :disabled="!canSave" :loading="saving">{{ t('common.save') }}</UButton>
@@ -145,6 +180,7 @@ onMounted(load)
       </div>
       <ManageConfirmModal
         v-model:open="confirming" tone="warning" icon="i-lucide-shield-alert" :loading="saving"
+        :disabled="!canSave"
         :title="label('confirm')" :description="label('effective')" :confirm-text="t('common.save')" @confirm="save"
       >
         <ul class="mb-3 space-y-1">
@@ -152,6 +188,8 @@ onMounted(load)
           <li v-for="[key] in changed" :key="key">{{ label(key) }} · {{ policy.policy[key] }} → {{ draft[key] }}</li>
         </ul>
         <p v-if="toggleChanged && draft.enabled" class="mb-3 text-sm">{{ t('asset.migration.activation') }}</p>
+        <p v-if="toggleChanged && !draft.enabled" class="mb-3 text-sm">{{ label('switchHint') }}</p>
+        <p class="mb-3 text-sm text-muted">{{ label('sourcePolicyHint') }}</p>
         <p class="text-sm text-muted">{{ label('effective') }}</p>
       </ManageConfirmModal>
     </template>

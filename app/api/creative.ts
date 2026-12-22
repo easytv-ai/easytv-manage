@@ -22,9 +22,6 @@ export const adminProjectApi = {
   setStatus(id: number, status: 1 | 2, canvasIds?: number[]) {
     return http.put(`/admin/project/${id}/status`, { status, canvas_ids: canvasIds })
   },
-  remove(id: number) {
-    return http.delete(`/admin/project/${id}`)
-  },
 }
 
 export const adminCanvasApi = {
@@ -33,9 +30,6 @@ export const adminCanvasApi = {
   },
   setStatus(id: number, status: 1 | 2) {
     return http.put(`/admin/canvas/${id}/status`, { status })
-  },
-  remove(id: number) {
-    return http.delete(`/admin/canvas/${id}`)
   },
 }
 
@@ -78,6 +72,8 @@ export type LegacyMigrationStatus = {
   enabled: boolean
   pending_assets: number
   pending_projects: number
+  auto_project_enrollment?: boolean
+  legacy_projects?: number
   last?: LegacyMigrationReport
 }
 

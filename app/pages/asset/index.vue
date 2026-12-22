@@ -66,18 +66,31 @@ const sourceItems = computed(() => ['__all__', 'generated', 'upload', 'compose',
 })))
 
 function toRow(item: any): AdminAssetItem {
+  const projectGroupId = Number(item.project_group_id ?? item.project_id) || 0
+  const trashedProject = Boolean(item.trashed_project)
+  // 旧生成记录的项目可能只能从任务或画布查到。旧接口没有此字段时，回退到项目分组。
+  const projectRetained = item.project_retained ?? (projectGroupId > 0)
+  const projectProtected = (trashedProject || (projectRetained && (!item.source_removed_at || item.source_remove_reason === 'expired'))) &&
+    item.status !== 2 && !item.purpose &&
+    ['generated', 'upload', 'compose', 'import'].includes(item.source)
+  const draftHeld = Boolean(item.draft_held)
   return {
     id: item.id,
     teamId: Number(item.team_id) || 0,
-    projectId: Number(item.origin_project_id || item.project_id) || 0,
+    projectId: Number(item.source_project_id || item.project_id || item.origin_project_id) || 0,
+    projectName: item.origin_project_name || '',
+    projectGroupId,
+    projectProtected,
+    draftHeld,
+    expiryPaused: Boolean(item.expiry_paused),
     size: Number(item.size) || 0,
     source: item.purpose === 'auxiliary' ? 'auxiliary' : item.source || 'other',
     references: Number(item.references) || 0,
-    expiresAt: formatUnix(item.source_expires_at),
-    recycleAfter: formatUnix(item.recycle_after),
+    expiresAt: projectProtected || draftHeld ? '' : formatUnix(item.source_expires_at),
+    recycleAfter: formatUnix(item.source_removed_at ? (item.review_after ?? item.recycle_after) : item.recycle_after),
     fileState: item.file_state || 'unverified',
     removalReason: item.source_remove_reason || '',
-    trashedProject: Boolean(item.trashed_project),
+    trashedProject,
     title: item.name,
     ownerName: item.owner_name || `#${item.user_id}`,
     userId: Number(item.user_id) || 0,
@@ -291,7 +304,12 @@ async function downloadAsset(item: AdminAssetItem | null) {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ typeLabels[item.type] || item.type }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   {{ label(item.source) }}
-                  <div v-if="item.projectId" class="text-xs text-zinc-500">{{ label('project') }} #{{ item.projectId }}</div>
+                  <div class="max-w-48 truncate text-xs text-zinc-500" :title="item.projectName">
+                    <template v-if="item.projectId">{{ item.projectName || label('project') }} #{{ item.projectId }}</template>
+                    <template v-else>{{ label(item.projectProtected ? 'project' : 'unassigned') }}</template>
+                  </div>
+                  <span v-if="item.trashedProject" class="text-xs text-muted">{{ label(item.projectGroupId === -1 ? 'followTrash' : 'projectInTrash') }}</span>
+                  <span v-else-if="item.projectId && !item.projectGroupId && !item.projectProtected" class="text-xs text-muted">{{ label('archived') }}</span>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge v-if="item.inactive" color="neutral" variant="subtle">{{ t('asset.inactive') }}</UBadge>
@@ -302,9 +320,13 @@ async function downloadAsset(item: AdminAssetItem | null) {
                   </div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
-                  <div v-if="item.inLibrary && !item.inactive">{{ label('saved') }}</div>
-                  <div v-else-if="item.trashedProject">{{ label('project_days') }}</div>
-                  <div v-else-if="item.references">{{ t('asset.retention.inUse', { n: item.references }) }}</div>
+                  <template v-if="item.projectProtected || item.draftHeld || item.references || (item.inLibrary && !item.inactive)">
+                    <div v-if="item.inLibrary && !item.inactive">{{ label('saved') }}</div>
+                    <div v-if="item.projectProtected">{{ label(item.trashedProject ? 'recoveryHold' : item.sourceRemovedAt ? 'expiredHold' : 'projectHold') }}</div>
+                    <div v-if="item.draftHeld">{{ label('draftHold') }}</div>
+                    <div v-if="item.references">{{ t('asset.retention.inUse', { n: item.references }) }}</div>
+                  </template>
+                  <div v-else-if="item.expiryPaused">{{ label('expiryPaused') }}</div>
                   <div v-else-if="item.recycleAfter && (item.sourceRemovedAt || item.source === 'media' || item.source === 'auxiliary')">{{ label('review') }} {{ item.recycleAfter }}</div>
                   <div v-else-if="item.expiresAt && !item.sourceRemovedAt">{{ label('expires') }} {{ item.expiresAt }}</div>
                   <div v-else>—</div>

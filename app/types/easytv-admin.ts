@@ -218,6 +218,8 @@ export interface AdminProject {
   ownerName: string
   type: ProjectType
   status: PublishStatus
+  trashExpiresAt?: number
+  trashAssets?: boolean
   createdAt: string
 }
 
@@ -225,6 +227,11 @@ export interface AdminAssetItem {
   id: number
   teamId: number
   projectId: number
+  projectName: string
+  projectGroupId: number
+  projectProtected: boolean
+  draftHeld: boolean
+  expiryPaused: boolean
   size: number
   source: string
   references: number
