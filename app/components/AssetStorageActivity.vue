@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { adminAssetApi, formatUnix, parsePaged } from '~/api/creative'
+import { storageSize as bytes } from '~/utils/storage-size'
 
 const states = ['purged', 'unverified', 'protected', 'waiting', 'purge_pending', 'purge_hold', 'registered'] as const
 type State = typeof states[number]
@@ -85,12 +86,6 @@ async function submitRetry() {
     await load()
     submitting.value = false
   }
-}
-
-function bytes(n: number) {
-  if (!n) return '0 B'
-  const unit = Math.min(Math.floor(Math.log(n) / Math.log(1024)), 5)
-  return (n / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][unit]
 }
 
 async function load() {

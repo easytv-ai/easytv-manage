@@ -21,7 +21,7 @@
 :root {
   color-scheme: light;
   --ui-radius: .375rem;
-  --ui-primary: #5046d9;
+  --ui-primary: #2166c9;
   --ui-bg-muted: #f5f7fb;
   --ui-text-muted: #606d85;
   --ea-bg: var(--ui-bg);
@@ -34,7 +34,7 @@
 
 html.dark {
   color-scheme: dark;
-  --ui-primary: #a5b4fc;
+  --ui-primary: #91beff;
   --ui-bg: #101728;
   --ui-bg-muted: #0a1020;
   --ui-bg-elevated: #192237;

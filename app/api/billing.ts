@@ -12,7 +12,6 @@ export type PlanPayload = {
   add_on_points?: number
   add_on_price?: number
   concurrent?: number
-  storage_gb?: number
   sort_order?: number
   status?: 1 | 2
 }

@@ -30,7 +30,6 @@ const planForm = reactive({
   addOnPoints: '',
   addOnPrice: '',
   concurrent: '',
-  storage: '',
   featured: false,
   sortOrder: '0',
 })
@@ -42,7 +41,6 @@ const planErrors = reactive({
   addOnPoints: '',
   addOnPrice: '',
   concurrent: '',
-  storage: '',
 })
 const planSaving = ref(false)
 
@@ -110,7 +108,6 @@ const planPreview = computed(() => ({
   benefits: [
     t('plan.monthlyLine', { n: previewCount(planForm.monthlyPoints) }),
     t('plan.laneLine', { n: previewCount(planForm.concurrent) }),
-    t('plan.storageLine', { n: previewCount(planForm.storage) }),
     t('plan.addonLine', { n: previewCount(planForm.addOnPoints), price: toPositiveNumber(planForm.addOnPrice) || '—' }),
   ],
 }))
@@ -142,7 +139,6 @@ function toPlanRow(item: any): AdminMembershipPlan {
     addOnPoints: Number(item.add_on_points) || 0,
     addOnPrice: Number(item.add_on_price) || 0,
     concurrent: Number(item.concurrent) || 1,
-    storage: `${Number(item.storage_gb) || 0}`,
     sortOrder: Number(item.sort_order) || 0,
     status: item.status === 2 ? 2 : 1,
   }
@@ -231,11 +227,10 @@ function openCreatePlan() {
     addOnPoints: '',
     addOnPrice: '',
     concurrent: '',
-    storage: '',
     featured: false,
     sortOrder: String(membershipPlans.value.length),
   })
-  Object.assign(planErrors, { name: '', monthlyOrigin: '', monthlyPrice: '', monthlyPoints: '', addOnPoints: '', addOnPrice: '', concurrent: '', storage: '' })
+  Object.assign(planErrors, { name: '', monthlyOrigin: '', monthlyPrice: '', monthlyPoints: '', addOnPoints: '', addOnPrice: '', concurrent: '' })
   planOpen.value = true
 }
 
@@ -249,11 +244,10 @@ function openEditPlan(item: AdminMembershipPlan) {
     addOnPoints: String(item.addOnPoints),
     addOnPrice: String(item.addOnPrice),
     concurrent: String(item.concurrent),
-    storage: String(Number(String(item.storage).replace(/[^\d]/g, '')) || 0),
     featured: item.featured,
     sortOrder: String(item.sortOrder),
   })
-  Object.assign(planErrors, { name: '', monthlyOrigin: '', monthlyPrice: '', monthlyPoints: '', addOnPoints: '', addOnPrice: '', concurrent: '', storage: '' })
+  Object.assign(planErrors, { name: '', monthlyOrigin: '', monthlyPrice: '', monthlyPoints: '', addOnPoints: '', addOnPrice: '', concurrent: '' })
   planOpen.value = true
 }
 
@@ -265,7 +259,6 @@ function validatePlan() {
   planErrors.addOnPoints = toPositiveInt(planForm.addOnPoints) ? '' : t('plan.grantRequired')
   planErrors.addOnPrice = toPositiveNumber(planForm.addOnPrice) ? '' : t('plan.addonPriceRequired')
   planErrors.concurrent = toPositiveInt(planForm.concurrent) ? '' : t('plan.lanesRequired')
-  planErrors.storage = toPositiveInt(planForm.storage) ? '' : t('plan.storageRequired')
   return Object.values(planErrors).every(item => !item)
 }
 
@@ -283,7 +276,6 @@ async function submitPlan() {
       add_on_points: toPositiveInt(planForm.addOnPoints),
       add_on_price: toPositiveNumber(planForm.addOnPrice),
       concurrent: toPositiveInt(planForm.concurrent),
-      storage_gb: toPositiveInt(planForm.storage),
       sort_order: Number(planForm.sortOrder) || 0,
     }
     const raw = editingPlan.value
@@ -530,10 +522,6 @@ async function confirmChange() {
               {{ t('plan.laneLine', { n: item.concurrent }) }}
             </li>
             <li class="flex items-center gap-2">
-              <UIcon name="i-lucide-hard-drive" class="size-4 shrink-0 text-zinc-400" />
-              {{ t('plan.storageLine', { n: item.storage }) }}
-            </li>
-            <li class="flex items-center gap-2">
               <UIcon name="i-lucide-plus-circle" class="size-4 shrink-0 text-zinc-400" />
               {{ t('plan.addonLine', { n: item.addOnPoints.toLocaleString(), price: item.addOnPrice }) }}
             </li>
@@ -743,8 +731,8 @@ async function confirmChange() {
           <UIcon name="i-lucide-list-checks" class="size-4 text-toned" />
           {{ t('plan.entitlements') }}
         </h3>
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-          <UFormField :label="t('plan.monthlyPoints')" class="col-span-2 lg:col-span-1" required :error="planErrors.monthlyPoints || undefined">
+        <div class="grid grid-cols-2 gap-4">
+          <UFormField :label="t('plan.monthlyPoints')" required :error="planErrors.monthlyPoints || undefined">
             <UInput v-model="planForm.monthlyPoints" type="number" min="1" placeholder="1800" class="w-full">
               <template #trailing>
                 <span class="text-sm text-muted">{{ t('common.points') }}</span>
@@ -755,13 +743,6 @@ async function confirmChange() {
             <UInput v-model="planForm.concurrent" type="number" min="1" placeholder="10" class="w-full">
               <template #trailing>
                 <span class="text-sm text-muted">{{ t('plan.lane') }}</span>
-              </template>
-            </UInput>
-          </UFormField>
-          <UFormField :label="t('plan.storageLabel')" required :error="planErrors.storage || undefined">
-            <UInput v-model="planForm.storage" type="number" min="1" placeholder="50" class="w-full">
-              <template #trailing>
-                <span class="text-sm text-muted">GB</span>
               </template>
             </UInput>
           </UFormField>

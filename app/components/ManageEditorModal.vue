@@ -78,7 +78,6 @@ async function save() {
 
 <style>
 .manage-editor {
-  --ui-primary: var(--color-blue-600);
   --ui-text-muted: #606978;
   --ui-text-dimmed: #67717f;
   --ui-radius: 0.3333rem;
@@ -86,7 +85,6 @@ async function save() {
 }
 
 .dark .manage-editor {
-  --ui-primary: var(--color-blue-400);
   --ui-text-muted: #b4b4bb;
   --ui-text-dimmed: #a8aab2;
 }

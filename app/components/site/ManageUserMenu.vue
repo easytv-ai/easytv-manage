@@ -83,8 +83,7 @@ async function onLogout() {
         :disabled="loggingOut"
       >
         <span
-          class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-          :class="isSuperAdmin ? 'bg-indigo-600' : 'bg-blue-600 dark:bg-blue-500'"
+          class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-inverted"
         >
           {{ userInitial }}
         </span>
@@ -121,8 +120,7 @@ async function onLogout() {
         <div class="w-64 p-3">
           <div class="mb-3 flex items-start gap-3">
             <span
-              class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-              :class="isSuperAdmin ? 'bg-indigo-600' : 'bg-blue-600 dark:bg-blue-500'"
+              class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-inverted"
             >
               {{ userInitial }}
             </span>

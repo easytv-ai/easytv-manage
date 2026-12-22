@@ -223,6 +223,16 @@ export interface AdminProject {
 
 export interface AdminAssetItem {
   id: number
+  teamId: number
+  projectId: number
+  size: number
+  source: string
+  references: number
+  expiresAt: string
+  recycleAfter: string
+  fileState: string
+  removalReason: string
+  trashedProject: boolean
   title: string
   ownerName: string
   userId: number
@@ -276,7 +286,6 @@ export interface AdminMembershipPlan {
   addOnPoints: number
   addOnPrice: number
   concurrent: number
-  storage: string
   sortOrder: number
   status: PublishStatus
 }

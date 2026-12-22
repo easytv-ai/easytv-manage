@@ -201,12 +201,11 @@ function openFirst() {
 .sidebar-row[aria-current="page"] {
   position: relative;
   background: #edf4ff;
-  color: #2166c9;
+  color: var(--ui-primary);
 }
 
 .dark .sidebar-row[aria-current="page"] {
   background: #192e50;
-  color: #91beff;
 }
 
 .sidebar-row[aria-current="page"]::after {

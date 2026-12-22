@@ -39,7 +39,73 @@ export const adminCanvasApi = {
   },
 }
 
+export type RetentionPolicy = {
+  revision: number
+  generated_days: number
+  upload_days: number
+  compose_days: number
+  project_days: number
+  media_days: number
+  grace_days: number
+  notice_days: number
+  scan_minutes: number
+  enabled: boolean
+  actor_id: number
+  created_at: number
+}
+
+// 两种记录独立翻页。0 从头检查，-1 表示该类已到末尾。
+export type LegacyMigrationCursor = { after_asset: number, after_project: number }
+export type LegacyMigrationReport = LegacyMigrationCursor & {
+  revision: string
+  scanned: number
+  eligible_generated: number
+  eligible_upload: number
+  eligible_compose: number
+  protected: number
+  unresolved: number
+  projects_scanned: number
+  eligible_projects: number
+  projects_protected: number
+  projects_unresolved: number
+  next_asset: number
+  next_project: number
+  has_more: boolean
+  actor_id: number
+  created_at: number
+}
+export type LegacyMigrationStatus = {
+  enabled: boolean
+  pending_assets: number
+  pending_projects: number
+  last?: LegacyMigrationReport
+}
+
 export const adminAssetApi = {
+  overview(query: { days: number, user_id?: number, team_id?: number }) {
+    return http.get('/admin/asset/storage-overview', query)
+  },
+  references(id: number, query: Pick<AdminPageQuery, 'page' | 'page_size'>) {
+    return http.get(`/admin/asset/${id}/refs`, query)
+  },
+  policy() {
+    return http.get('/admin/asset/retention-policy')
+  },
+  savePolicy(policy: RetentionPolicy) {
+    return http.put('/admin/asset/retention-policy', policy)
+  },
+  previewCleanup() {
+    return http.post('/admin/asset/cleanup-preview', {})
+  },
+  legacyMigration() {
+    return http.get('/admin/asset/legacy-migration')
+  },
+  previewLegacyMigration(cursor: LegacyMigrationCursor) {
+    return http.post('/admin/asset/legacy-migration/preview', cursor)
+  },
+  confirmLegacyMigration({ after_asset, after_project, revision }: LegacyMigrationCursor & { revision: string }) {
+    return http.post('/admin/asset/legacy-migration/confirm', { after_asset, after_project, revision, confirm: true })
+  },
   retryStorageActivity(items: { status: string, id: number, reason: string, occurred_at: number }[]) {
     return http.post('/admin/asset/storage-activity/retry', { items })
   },

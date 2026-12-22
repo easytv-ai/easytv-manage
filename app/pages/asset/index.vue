@@ -2,18 +2,32 @@
 import { adminAssetApi, formatUnix, parsePaged } from '~/api/creative'
 import AssetReconciliation from '~/components/AssetReconciliation.vue'
 import AssetStorageActivity from '~/components/AssetStorageActivity.vue'
+import AssetStorageOverview from '~/components/AssetStorageOverview.vue'
+import AssetReferences from '~/components/AssetReferences.vue'
+import AssetRetentionPolicy from '~/components/AssetRetentionPolicy.vue'
+import { storageSize } from '~/utils/storage-size'
 import type { AdminAssetItem } from '~/types/easytv-admin'
 import { downloadBlob } from '~/utils/datetime-input'
 import { resolveMediaUrl } from '~/utils/media'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
+const label = (key: string) => te('asset.retention.' + key) ? t('asset.retention.' + key) : key
+const referenceItem = ref<AdminAssetItem>()
+const referencesOpen = ref(false)
+
+function openReferences(item: AdminAssetItem) {
+  referenceItem.value = item
+  referencesOpen.value = true
+}
 useHead({ title: () => t('asset.pageTitle') })
 definePageMeta({ layout: 'console' })
 
 const { notify } = useNotifyToast()
 const tab = ref('items')
 const tabs = computed(() => [
-  { value: 'items', label: t('asset.title') },
+  { value: 'items', label: label('items') },
+  { value: 'overview', label: label('overview') },
+  { value: 'policy', label: label('policy') },
   { value: 'activity', label: t('asset.activity.title') },
   { value: 'audit', label: t('asset.audit.title') },
 ])
@@ -23,7 +37,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminAssetItem[]>([])
-const DRAFT_DEFAULT = { title: '', type: '__all__' }
+const DRAFT_DEFAULT = { title: '', type: '__all__', source: '__all__', user: '' }
 const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
 const previewOpen = ref(false)
@@ -46,9 +60,24 @@ const typeItems = computed(() => [
   { label: t('common.image'), value: 'image' },
   { label: t('common.audio'), value: 'audio' },
 ])
+const sourceItems = computed(() => ['__all__', 'generated', 'upload', 'compose', 'media', 'import'].map(value => ({
+  label: value === '__all__' ? label('sources') : label(value),
+  value,
+})))
+
 function toRow(item: any): AdminAssetItem {
   return {
     id: item.id,
+    teamId: Number(item.team_id) || 0,
+    projectId: Number(item.origin_project_id || item.project_id) || 0,
+    size: Number(item.size) || 0,
+    source: item.purpose === 'auxiliary' ? 'auxiliary' : item.source || 'other',
+    references: Number(item.references) || 0,
+    expiresAt: formatUnix(item.source_expires_at),
+    recycleAfter: formatUnix(item.recycle_after),
+    fileState: item.file_state || 'unverified',
+    removalReason: item.source_remove_reason || '',
+    trashedProject: Boolean(item.trashed_project),
     title: item.name,
     ownerName: item.owner_name || `#${item.user_id}`,
     userId: Number(item.user_id) || 0,
@@ -88,6 +117,8 @@ function LIST_FN() {
     page: page.value,
     page_size: pageSize.value,
     keyword: applied.value.title || undefined,
+    source: applied.value.source === '__all__' ? undefined : applied.value.source,
+    user_id: Number(applied.value.user) || undefined,
     type: applied.value.type === '__all__' ? undefined : applied.value.type,
   })
 }
@@ -120,6 +151,10 @@ watch([page, pageSize], ([, size], [, prevSize]) => {
 })
 
 function search() {
+  if (draft.user && (!Number.isSafeInteger(Number(draft.user)) || Number(draft.user) <= 0)) {
+    notify(t('asset.activity.invalid'), 'error')
+    return
+  }
   applied.value = { ...draft }
   page.value = 1
   void fetchList(`s-${Date.now()}`)
@@ -176,8 +211,12 @@ async function downloadAsset(item: AdminAssetItem | null) {
   <div class="console-container">
     <ManagePageHeader :page-title="t('asset.title')" :page-description="t('asset.description')" />
 
-    <UTabs v-model="tab" :items="tabs" :content="false" class="mb-4 w-full sm:max-w-xl" />
-    <AssetStorageActivity v-if="tab === 'activity'" />
+    <div class="mb-4 overflow-x-auto">
+      <UTabs v-model="tab" :items="tabs" :content="false" class="w-max min-w-full sm:min-w-0" />
+    </div>
+    <AssetStorageOverview v-if="tab === 'overview'" />
+    <AssetRetentionPolicy v-else-if="tab === 'policy'" />
+    <AssetStorageActivity v-else-if="tab === 'activity'" />
     <AssetReconciliation v-else-if="tab === 'audit'" />
     <ManageFilterBar v-else @search="search" @reset="reset">
         <ManageFilterField :label="t('common.name')">
@@ -185,6 +224,12 @@ async function downloadAsset(item: AdminAssetItem | null) {
         </ManageFilterField>
         <ManageFilterField :label="t('common.type')">
           <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
+        </ManageFilterField>
+        <ManageFilterField :label="label('source')">
+          <ManageSelect v-model="draft.source" :items="sourceItems" value-key="value" class="w-full" />
+        </ManageFilterField>
+        <ManageFilterField :label="t('asset.activity.user')">
+          <UInput v-model="draft.user" inputmode="numeric" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>
 
@@ -202,7 +247,9 @@ async function downloadAsset(item: AdminAssetItem | null) {
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('common.name') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.user') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.type') }}</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ label('source') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.status') }}</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ label('retained') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.createTime') }}</th>
                 <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-4 py-3 text-left shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
               </tr>
@@ -232,26 +279,41 @@ async function downloadAsset(item: AdminAssetItem | null) {
                     </button>
                     <div class="min-w-0">
                       <div class="truncate font-medium" :title="item.title">{{ item.title }}</div>
-                      <div class="truncate font-mono text-xs text-zinc-400" :title="item.url || String(item.id)">{{ objectKey(item.url) || `#${item.id}` }}</div>
+                      <div class="truncate font-mono text-xs text-zinc-400" :title="objectKey(item.url)">#{{ item.id }} · {{ storageSize(item.size) }}</div>
                     </div>
                   </div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <div>{{ item.ownerName }}</div>
                   <div class="font-mono text-xs text-zinc-400">#{{ item.userId || '-' }}</div>
+                  <div class="text-xs text-zinc-500">{{ item.teamId ? t('asset.activity.team') + ' #' + item.teamId : label('personal') }}</div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ typeLabels[item.type] || item.type }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
+                  {{ label(item.source) }}
+                  <div v-if="item.projectId" class="text-xs text-zinc-500">{{ label('project') }} #{{ item.projectId }}</div>
+                </td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge v-if="item.inactive" color="neutral" variant="subtle">{{ t('asset.inactive') }}</UBadge>
                   <div v-else class="flex flex-col items-start gap-1">
-                    <UBadge v-if="item.sourceRemovedAt" color="neutral" variant="subtle" :title="item.sourceRemovedAt">{{ t('asset.sourceRemoved') }}</UBadge>
+                    <UBadge v-if="item.sourceRemovedAt" color="neutral" variant="subtle" :title="item.sourceRemovedAt">{{ item.removalReason === 'expired' ? label('expired') : t('asset.sourceRemoved') }}</UBadge>
                     <UBadge v-else color="success" variant="subtle">{{ t('common.normal') }}</UBadge>
                     <UBadge v-if="item.inLibrary" color="info" variant="subtle">{{ t('asset.inLibrary') }}</UBadge>
                   </div>
                 </td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3">
+                  <div v-if="item.inLibrary && !item.inactive">{{ label('saved') }}</div>
+                  <div v-else-if="item.trashedProject">{{ label('project_days') }}</div>
+                  <div v-else-if="item.references">{{ t('asset.retention.inUse', { n: item.references }) }}</div>
+                  <div v-else-if="item.recycleAfter && (item.sourceRemovedAt || item.source === 'media' || item.source === 'auxiliary')">{{ label('review') }} {{ item.recycleAfter }}</div>
+                  <div v-else-if="item.expiresAt && !item.sourceRemovedAt">{{ label('expires') }} {{ item.expiresAt }}</div>
+                  <div v-else>—</div>
+                  <div class="text-xs text-zinc-500">{{ label(item.fileState) }}</div>
+                </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ item.createdAt }}</td>
                 <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 text-left shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div class="flex w-max flex-nowrap gap-1">
+                    <UButton type="button" size="sm" variant="ghost" @click="openReferences(item)">{{ label('refs') }}</UButton>
                     <UButton type="button" size="sm" variant="soft" :disabled="!item.url" @click="openPreview(item)">{{ t('common.preview') }}</UButton>
                     <UButton type="button" size="sm" variant="soft" :loading="downloadingId === item.id" :disabled="!item.url || downloadingId === item.id" @click="downloadAsset(item)">
                       {{ downloadingId === item.id ? t('common.downloading') : t('common.download') }}
@@ -266,6 +328,7 @@ async function downloadAsset(item: AdminAssetItem | null) {
       </template>
     </div>
 
+    <AssetReferences v-if="referenceItem && referencesOpen" v-model:open="referencesOpen" :asset="referenceItem" />
     <UModal v-model:open="previewOpen" :title="previewItem?.title || t('common.preview')" :ui="{ content: 'w-[min(96vw,52rem)]', footer: 'justify-end gap-2' }">
       <template #body>
         <div v-if="previewItem?.url" class="overflow-hidden">
