@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { adminCanvasApi, formatUnix, isOk, parsePaged } from '~/api/creative'
+import { adminCanvasApi, formatUnix, parsePaged } from '~/api/creative'
 import type { AdminCanvas } from '~/types/easytv-admin'
 
 const { t } = useI18n()
@@ -13,16 +13,9 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminCanvas[]>([])
-const draft = reactive({ title: '', status: '__all__' })
-const applied = ref({ ...draft })
-const confirmOpen = ref(false)
-const confirmItem = ref<AdminCanvas | null>(null)
-const confirming = ref(false)
-
-/** 与旧模板兼容：filtered/pageRows 直接指向服务端当前页 */
-const pageRows = computed(() => rows.value)
 const DRAFT_DEFAULT = { title: '', status: '__all__' }
-const API = adminCanvasApi
+const draft = reactive({ ...DRAFT_DEFAULT })
+const applied = ref({ ...draft })
 const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('common.normal'), value: '1' },
@@ -34,24 +27,21 @@ function toRow(item: any): AdminCanvas {
     title: item.name,
     ownerName: item.owner_name || `#${item.user_id}`,
     nodeCount: Number(item.node_count) || 0,
-    publicVisible: false,
+    projectId: item.project_id,
     status: item.status === 2 ? 2 : 1,
     createdAt: formatUnix(item.created_at),
   }
-}
-function LIST_FN() {
-  return API.list({
-    page: page.value,
-    page_size: pageSize.value,
-    keyword: applied.value.title || undefined,
-    status: applied.value.status === '__all__' ? undefined : applied.value.status,
-  })
 }
 
 const fetchList = useClientListFetch(async () => {
   beginListLoad()
   try {
-    const raw = await LIST_FN()
+    const raw = await adminCanvasApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      keyword: applied.value.title || undefined,
+      status: applied.value.status === '__all__' ? undefined : applied.value.status,
+    })
     const parsed = parsePaged(raw)
     if (!parsed) {
       rows.value = []
@@ -84,29 +74,6 @@ function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
   search()
 }
-function requestConfirm(item: AdminCanvas) {
-  confirmItem.value = item
-  confirmOpen.value = true
-}
-async function confirm() {
-  if (!confirmItem.value)
-    return
-  confirming.value = true
-  try {
-    const item = confirmItem.value
-    const raw = await API.setStatus(item.id, item.status === 1 ? 2 : 1)
-    if (!isOk(raw)) {
-      notify(raw?.message ?? t('common.opFail'), 'error')
-      return
-    }
-    notify(item.status === 1 ? t('canvas.trashed') : t('canvas.restored'))
-    confirmOpen.value = false
-    await fetchList(`c-${Date.now()}`)
-  }
-  finally {
-    confirming.value = false
-  }
-}
 </script>
 
 <template>
@@ -127,7 +94,7 @@ async function confirm() {
         <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" />
         <span class="text-sm">{{ t('common.loading') }}</span>
       </div>
-      <UEmpty v-else-if="pageRows.length === 0" icon="i-lucide-workflow" :title="t('canvas.empty')" :description="t('canvas.emptyDesc')" class="min-h-72" />
+      <UEmpty v-else-if="rows.length === 0" icon="i-lucide-workflow" :title="t('canvas.empty')" :description="t('canvas.emptyDesc')" class="min-h-72" />
       <template v-else>
         <div class="overflow-x-auto">
           <table class="w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
@@ -136,31 +103,23 @@ async function confirm() {
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('canvas.colName') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.owner') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.nodes') }}</th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.public') }}</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('project.id') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.status') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.createTime') }}</th>
-                <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-              <tr v-for="item in pageRows" :key="item.id" class="group hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
+              <tr v-for="item in rows" :key="item.id" class="hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
                 <td class="max-w-0 w-full px-4 py-3 text-left font-medium">
                   <div class="truncate" :title="item.title">{{ item.title }}</div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.ownerName }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.nodeCount }}</td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.publicVisible ? t('common.yes') : t('common.no') }}</td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.projectId ? '#' + item.projectId : '—' }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.normal') : t('common.trash') }}</UBadge>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ item.createdAt }}</td>
-                <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
-                  <div class="flex w-max flex-nowrap gap-1">
-                    <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item)">
-                      {{ item.status === 1 ? t('common.moveToTrash') : t('common.restore') }}
-                    </UButton>
-                  </div>
-                </td>
               </tr>
             </tbody>
           </table>
@@ -168,15 +127,5 @@ async function confirm() {
         <ConsoleTablePagination v-model:page="page" v-model:page-size="pageSize" :total="total" />
       </template>
     </div>
-
-    <ManageConfirmModal
-      v-model:open="confirmOpen"
-      :title="confirmItem?.status === 1 ? t('canvas.confirmTrash') : t('canvas.confirmRestore')"
-      :tone="confirmItem?.status === 1 ? 'warning' : 'success'"
-      :loading="confirming"
-      @confirm="confirm"
-    >
-      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title }) }}
-    </ManageConfirmModal>
   </div>
 </template>

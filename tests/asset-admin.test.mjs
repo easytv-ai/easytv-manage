@@ -4,6 +4,37 @@ import assert from 'node:assert/strict'
 import { flush, mount } from './admin-view.mjs'
 
 const ok = data => ({ success: true, data })
+const skillDrawer = 'components/skill/SkillReviewDrawer'
+
+test('技能审核展示送审行的例句和示例图，使用同一行的审核令牌', async (t) => {
+  const skill = {
+    id: 41, title: '演示', review_status: 1, review_token: 'submitted-7',
+    pending_version_id: 7, published_version_id: 6, draft_version_id: 8,
+    example: '展示 [[商品:水杯]]', example_assets: [
+      { id: 55, url: '/upload/cup.jpg', name: '水杯' },
+      { id: 56, url: 'https://cdn.example.test/table.png', name: '' },
+      { id: 0, url: '/upload/detail.jpg', name: '' },
+    ],
+  }
+  const ui = await mount(t, skillDrawer, () => ok(null), 10, { open: true, skill })
+  assert.ok(ui.text().includes(skill.example))
+  assert.ok(ui.text().includes('#56'))
+  assert.ok(ui.text().includes('#3'))
+  assert.deepEqual(ui.nodes('img').slice(1).map(img => img.props.src), [
+    'https://api.example.test/upload/cup.jpg', 'https://cdn.example.test/table.png', 'https://api.example.test/upload/detail.jpg',
+  ])
+  assert.deepEqual(ui.requests, [])
+  await ui.click('skill.review.approve')
+  assert.deepEqual(ui.writes(), [{ method: 'put', path: '/admin/skill/41/review',
+    data: { action: 'approve', review_token: 'submitted-7', revenue_share: 0 } }])
+})
+
+test('无示例的旧技能不展示空例句和图集', async (t) => {
+  const ui = await mount(t, skillDrawer, () => ok(null), 10, { open: true, skill: { id: 42, review_status: 1 } })
+  assert.equal(ui.text().includes('skill.review.example'), false)
+  assert.equal(ui.nodes('figure').length, 0)
+})
+
 const project = 'pages/project/index'
 const activity = 'components/AssetStorageActivity'
 const policy = 'components/AssetRetentionPolicy'
@@ -13,12 +44,15 @@ const disabled = { revision: 5, enabled: false, generated_days: 30, upload_days:
   project_days: 30, media_days: 7, grace_days: 30, notice_days: 7, scan_minutes: 60 }
 
 for (const status of [1, 2]) {
-  test('后台项目' + (status === 1 ? '移入回收站' : '普通恢复') + '可取消，确认只发送状态', async (t) => {
+  test('后台项目' + (status === 1 ? '移入回收站' : '整项目恢复') + '可取消，确认只发送状态', async (t) => {
     const ui = await mount(t, project, req => req.method === 'get'
-      ? ok({ items: [{ id: 42, name: '演示', status }], total: 1 }) : ok(null))
+      ? ok({ items: [{ id: 42, name: '演示', status }], total: 1 }) : ok(status === 1 ? null : { restored: 3 }))
     const action = status === 1 ? 'common.moveToTrash' : 'common.restore'
+    assert.ok(ui.text().includes('#42'))
     await ui.click(action)
+    assert.ok(ui.text().includes(status === 1 ? 'project.keepHint' : 'project.restoreHint'))
     await ui.click('common.cancel')
+    await ui.state.confirm()
     assert.deepEqual(ui.writes(), [])
     await ui.click(action)
     await ui.click('common.confirm')
@@ -27,34 +61,38 @@ for (const status of [1, 2]) {
   })
 }
 
-test('旧项目恢复拦截空选和取消勾选，候选更新后移除无效 ID，允许重新选择', async (t) => {
-  const choices = [11, 12].map(id => ({ id, name: '画布 ' + id, deleted_at: '2026-01-01T00:00:00Z' }))
-  const ui = await mount(t, project, ({ method, data }) => {
-    if (method === 'get') return ok({ items: [{ id: 42, name: '旧项目', status: 2 }], total: 1 })
-    if (data.canvas_ids?.[0] === 12) return ok({ restored: 1 })
-    return { success: false, data: { reason: 'choose_canvases', canvases: data.canvas_ids ? choices.slice(1) : choices } }
-  })
-  async function select(id, checked) {
-    const box = ui.nodes('input').find(el => el.props.value === id)
-    box.checked = checked
-    box.events.change({ target: box })
-    await flush()
-  }
+test('整项目恢复不能重复确认，失败后保留弹窗供重试', async (t) => {
+  const pending = Promise.withResolvers()
+  const ui = await mount(t, project, req => req.method === 'get'
+    ? ok({ items: [{ id: 42, name: '旧项目', status: 2 }], total: 1 }) : pending.promise)
   await ui.click('common.restore')
   await ui.click('common.confirm')
-  assert.equal(ui.button('common.confirm').props.disabled, true)
-  await select(11, true)
-  await select(11, false)
-  assert.equal(ui.button('common.confirm').props.disabled, true)
-  await ui.state.confirm()
-  assert.equal(ui.writes().length, 1)
-  await select(11, true)
-  await ui.click('common.confirm')
-  assert.equal(ui.button('common.confirm').props.disabled, true)
-  await select(12, true)
-  await ui.click('common.confirm')
-  assert.deepEqual(ui.writes().map(req => req.data), [{ status: 1 }, { status: 1, canvas_ids: [11] }, { status: 1, canvas_ids: [12] }])
-  assert.equal(ui.state.confirmOpen, false)
+  assert.equal(ui.button('common.processing').props.disabled, true)
+  void ui.state.confirm()
+  pending.resolve({ success: false, message: '恢复失败' })
+  await flush()
+  assert.deepEqual(ui.writes().map(req => req.data), [{ status: 1 }])
+  assert.equal(ui.state.confirmOpen, true)
+  assert.equal(ui.button('common.confirm').props.disabled, false)
+})
+
+test('画布列表显示关联项目，保留回收站筛选，不提供独立回收或恢复操作', async (t) => {
+  const items = [1, 2].map(status => ({ id: status, name: '画布 ' + status, project_id: 42, status }))
+  const ui = await mount(t, 'pages/canvas/index', ({ data }) => {
+    const rows = data.status ? items.filter(item => item.status === Number(data.status)) : items
+    return ok({ items: rows, total: rows.length })
+  })
+  assert.ok(ui.text().includes('#42'))
+  assert.ok(ui.text().includes('common.normal') && ui.text().includes('common.trash'))
+  assert.equal(ui.button('common.moveToTrash'), undefined)
+  assert.equal(ui.button('common.restore'), undefined)
+  ui.state.draft.status = '2'
+  ui.state.search()
+  await flush()
+  assert.deepEqual(ui.requests.at(-1), { method: 'get', path: '/admin/canvas', data: { page: 1, page_size: 10, status: '2' } })
+  assert.equal(ui.text().includes('common.normal'), false)
+  assert.ok(ui.text().includes('common.trash'))
+  assert.deepEqual(ui.writes(), [])
 })
 
 const states = ['purged', 'unverified', 'protected', 'waiting', 'purge_pending', 'purge_hold', 'registered']

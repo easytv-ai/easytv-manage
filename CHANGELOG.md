@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Model pricing now supports editable image and video multipliers with point previews. Gateway refreshes preserve manual adjustments.
+
 - Asset reconciliation lists pending uploads, unresolved references and unbound files. Skill review identifies the submitted version and rejects stale approvals.
 
 - `Dockerfile` (Node server preset, runtime-configurable `NUXT_PUBLIC_*`) and multi-arch images on GHCR.
@@ -27,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The asset list now shows source removal and library membership separately. Administrators can still preview and download assets and retry storage checks. Project and canvas trash controls are unchanged.
+- The asset list now shows source removal and library membership separately. Administrators can still preview and download assets and retry storage checks.
+- The canvas list is read-only. Use the project ID shown in both lists to move a project to the trash or restore it from Projects. Restoring a project includes previously trashed canvases and keeps old share links disabled.
 - "Official site" links, review → player jumps and studio asset URLs read `NUXT_PUBLIC_STUDIO_URL` instead of a hard-coded easytv.ai domain.
 - Single package manager (pnpm, `pnpm-lock.yaml`); removed `yarn.lock` and IDE project files from git. Node 22.5+ required, matching the other EasyTV front ends.
 - README rewritten for operators and contributors (English + 简体中文).

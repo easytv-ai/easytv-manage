@@ -13,7 +13,8 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminProject[]>([])
-const draft = reactive({ title: '', status: '__all__' })
+const DRAFT_DEFAULT = { title: '', status: '__all__' }
+const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
 const confirmOpen = ref(false)
 const confirmItem = ref<AdminProject | null>(null)
@@ -21,10 +22,6 @@ const confirming = ref(false)
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval>
 
-/** 与旧模板兼容：filtered/pageRows 直接指向服务端当前页 */
-const pageRows = computed(() => rows.value)
-const DRAFT_DEFAULT = { title: '', status: '__all__' }
-const API = adminProjectApi
 const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('common.normal'), value: '1' },
@@ -35,7 +32,6 @@ function toRow(item: any): AdminProject {
     id: item.id,
     title: item.name,
     ownerName: item.owner_name || `#${item.user_id}`,
-    type: 'canvas',
     status: item.status === 2 ? 2 : 1,
     trashExpiresAt: Number.isSafeInteger(item.trash_expires_at) && item.trash_expires_at > 0 ? item.trash_expires_at : undefined,
     trashAssets: item.trash_assets === true,
@@ -47,19 +43,16 @@ function retentionLabel(expiresAt?: number) {
   const days = Math.ceil((expiresAt * 1000 - now.value) / 86_400_000)
   return days > 0 ? t('project.remaining', { days }) : t('project.due')
 }
-function LIST_FN() {
-  return API.list({
-    page: page.value,
-    page_size: pageSize.value,
-    keyword: applied.value.title || undefined,
-    status: applied.value.status === '__all__' ? undefined : applied.value.status,
-  })
-}
 
 const fetchList = useClientListFetch(async () => {
   beginListLoad()
   try {
-    const raw = await LIST_FN()
+    const raw = await adminProjectApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      keyword: applied.value.title || undefined,
+      status: applied.value.status === '__all__' ? undefined : applied.value.status,
+    })
     const parsed = parsePaged(raw)
     if (!parsed) {
       rows.value = []
@@ -96,27 +89,18 @@ function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
   search()
 }
-const choices = ref<{ id: number, name: string, deleted_at: string }[]>([])
-const selected = ref<number[]>([])
-const needsSelection = computed(() => choices.value.length > 0 && !selected.value.length)
 function requestConfirm(item: AdminProject) {
-  choices.value = []
-  selected.value = []
   confirmItem.value = item
   confirmOpen.value = true
 }
 async function confirm() {
-  if (!confirmItem.value || needsSelection.value)
+  if (!confirmOpen.value || !confirmItem.value || confirming.value)
     return
   confirming.value = true
   try {
     const item = confirmItem.value
-    const raw = await API.setStatus(item.id, item.status === 1 ? 2 : 1, choices.value.length ? selected.value : undefined)
+    const raw = await adminProjectApi.setStatus(item.id, item.status === 1 ? 2 : 1)
     if (!isOk(raw)) {
-      if (raw?.data?.reason === 'choose_canvases') {
-        choices.value = raw.data.canvases
-        selected.value = selected.value.filter(id => choices.value.some(cv => cv.id === id))
-      }
       notify(raw?.message ?? t('common.opFail'), 'error')
       return
     }
@@ -148,7 +132,7 @@ async function confirm() {
         <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" />
         <span class="text-sm">{{ t('common.loading') }}</span>
       </div>
-      <UEmpty v-else-if="pageRows.length === 0" icon="i-lucide-folder" :title="t('project.empty')" :description="t('project.emptyDesc')" class="min-h-72" />
+      <UEmpty v-else-if="rows.length === 0" icon="i-lucide-folder" :title="t('project.empty')" :description="t('project.emptyDesc')" class="min-h-72" />
       <template v-else>
         <div class="overflow-x-auto">
           <table class="w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
@@ -156,19 +140,19 @@ async function confirm() {
               <tr>
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('common.name') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.owner') }}</th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.type') }}</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('project.id') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.status') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.createTime') }}</th>
                 <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-              <tr v-for="item in pageRows" :key="item.id" class="group hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
+              <tr v-for="item in rows" :key="item.id" class="group hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
                 <td class="max-w-0 w-full px-4 py-3 text-left font-medium">
                   <div class="truncate" :title="item.title">{{ item.title }}</div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.ownerName }}</td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.type === 'video' ? t('common.videoProject') : t('common.canvasProject') }}</td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">#{{ item.id }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.normal') : t('common.trash') }}</UBadge>
                   <div v-if="item.status === 2" class="mt-1 text-xs text-muted tabular-nums">
@@ -199,18 +183,10 @@ async function confirm() {
       :tone="confirmItem?.status === 1 ? 'warning' : 'success'"
       :icon="confirmItem?.status === 1 ? 'i-lucide-archive' : ''"
       :loading="confirming"
-      :disabled="needsSelection"
       @confirm="confirm"
     >
-      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title }) }}
+      {{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.moveToTrash') : t('common.restore'), name: confirmItem?.title + ' #' + confirmItem?.id }) }}
       <p class="mt-2 text-sm text-muted">{{ t(confirmItem?.status === 1 ? 'project.keepHint' : 'project.restoreHint') }}</p>
-      <span v-if="choices.length" class="block max-h-60 overflow-auto mt-3">
-        {{ t('project.chooseLegacyCanvases') }}
-        <label v-for="cv in choices" :key="cv.id" class="flex gap-2 py-2">
-          <input v-model="selected" type="checkbox" :value="cv.id">
-          {{ cv.name }} · {{ new Date(cv.deleted_at).toLocaleString() }}
-        </label>
-      </span>
     </ManageConfirmModal>
   </div>
 </template>

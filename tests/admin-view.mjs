@@ -11,6 +11,7 @@ function loadView(name, user, http) {
     computed: Vue.computed, watch: Vue.watch, reactive: Vue.reactive, ref: Vue.ref, shallowRef: Vue.shallowRef,
     onMounted: Vue.onMounted, onBeforeUnmount: Vue.onBeforeUnmount,
     useAuth: () => ({ user }),
+    useRuntimeConfig: () => ({ public: { apiBaseUrl: 'https://api.example.test', studioUrl: 'https://studio.example.test' } }),
     useI18n: () => ({ t: key => key, te: () => true }),
     useNotifyToast: () => ({ notify() {} }),
     useHead() {}, definePageMeta() {}, useClientListFetch: fn => fn,
@@ -45,9 +46,9 @@ function loadView(name, user, http) {
   return { view: load('~/' + name + '.vue').default, modal: load('~/components/ManageConfirmModal.vue').default }
 }
 
-// 内存节点仅实现这些页面需要的操作，原生复选框使用 Vue 自己的 v-model 指令。
+// 内存节点仅实现这些页面需要的操作。
 function node(tag, text = '') {
-  return { tag, text, props: {}, children: [], events: {}, addEventListener(key, fn) { this.events[key] = fn } }
+  return { tag, text, props: {}, children: [] }
 }
 
 function remove(child) {
@@ -60,7 +61,6 @@ const renderer = Vue.createRenderer({
   parentNode: child => child.parent, nextSibling: child => child.parent.children[child.parent.children.indexOf(child) + 1],
   patchProp(el, key, _prev, value) {
     el.props[key] = value
-    if (key === 'value') el._value = value
   },
   setText(el, text) { el.text = text },
   setElementText(el, text) { el.text = text; el.children = [] },
@@ -97,7 +97,7 @@ export async function mount(t, name, respond, role = 10, props = {}) {
   }, props)
   app.component('ManageConfirmModal', modal)
   for (const tag of ['ManagePageHeader', 'ManageFilterBar', 'ManageFilterField', 'ManageSelect', 'ConsoleTablePagination',
-    'UButton', 'UModal', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
+    'UButton', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
     app.component(tag, {
       inheritAttrs: false,
       setup: (_, { attrs, slots }) => () => Vue.h(tag, { ...attrs },

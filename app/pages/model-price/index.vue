@@ -192,7 +192,9 @@ function tsToLocalInput(ts: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function localInputToTs(value: string) {
+function localInputToTs(value: string, original?: number) {
+  if (original && value === tsToLocalInput(original))
+    return original
   const ms = Date.parse(value)
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0
 }
@@ -599,37 +601,87 @@ function parseFactors(raw: unknown): Record<string, any> | null {
   }
 }
 
-/** 只读「参数分档」数据源：编辑取定价行的倍率表，新建取网关拉取结果 */
-const formFactors = computed(() => {
-  const factors = editing.value ? editing.value.priceFactors : parseFactors(formGatewayModel.value?.priceFactors)
-  if (!factors)
-    return null
-  return {
-    resolution: factorEntries(factors.resolution),
-    videoInput: factorEntries(factors.video_input),
-    videoInputRatio: Number(factors.video_input_ratio) || 0,
-    videoInputAddSeconds: Number(factors.video_input_add_seconds) || 0,
-    videoInputBillSeconds: Boolean(factors.video_input_bill_seconds),
-    referenceImageRatio: Number(factors.reference_image_ratio) || 0,
-    referenceImageAddSeconds: Number(factors.reference_image_add_seconds) || 0,
-    audioOutputRatio: Number(factors.audio_output_ratio) || 0,
-    imageInputRatio: Number(factors.image_input_ratio) || 0,
-    imageOutputTier: factorEntries(factors.image_output_tier),
+const sourceFactors = computed(() => editing.value ? editing.value.priceFactors : parseFactors(formGatewayModel.value?.priceFactors))
+const tierDraft = ref<Record<string, Record<string, string>>>({})
+const scalarDraft = ref<Record<string, string>>({})
+const imageForm = computed(() => form.type === 'image')
+const videoForm = computed(() => form.type === 'video')
+const billsVideoSeconds = computed(() => videoForm.value && !!sourceFactors.value?.video_input_bill_seconds)
+const tierGroups = computed(() => {
+  if (imageForm.value) {
+    const name = form.model.toLowerCase()
+    const quality = ['low', 'medium', 'high']
+    if (name.includes('gpt-image-2.5'))
+      quality.push('xhigh', 'max')
+    const sizes = name.includes('flash-lite-image') ? ['1K'] : ['0.5K', '1K', '2K', '4K']
+    const groups = []
+    if (name.includes('gpt-image') || sourceFactors.value?.image_quality)
+      groups.push({ key: 'image_quality', title: 'factorQuality', keys: quality })
+    if (!name.includes('gpt-image') || sourceFactors.value?.image_output_tier)
+      groups.push({ key: 'image_output_tier', title: 'factorImageTier', keys: sizes })
+    return groups
   }
-})
-
-/** 倍率表按键排序成行；档位键（480P / 1K）按数字大小排 */
-function factorEntries(raw: unknown): { key: string, value: number }[] {
-  if (!raw || typeof raw !== 'object')
+  if (!videoForm.value)
     return []
-  return Object.entries(raw as Record<string, unknown>)
-    .map(([key, value]) => ({ key, value: Number(value) || 0 }))
-    .sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }))
+  // 计费表使用 720P 这样的标准键。按参考秒数计费时，服务端忽略参考视频倍率。
+  const keys = String(form.resolutions || '').toUpperCase().split(',')
+    .map(v => v.trim().replace(/^(\d+)$/, '$1P'))
+    .filter(v => /^[1-9]\d*[PK]$/.test(v))
+  const groups = [{ key: 'resolution', title: 'factorResolution', keys }]
+  if (!billsVideoSeconds.value)
+    groups.push({ key: 'video_input', title: 'factorVideoInput', keys })
+  return groups
+})
+const scalarFields = computed(() => imageForm.value
+  ? { image_input_ratio: 'factorImageInput' }
+  : videoForm.value
+    ? {
+        ...(!billsVideoSeconds.value && { video_input_ratio: 'factorVideoInputRatio', video_input_add_seconds: 'factorVideoInputAdd' }),
+        reference_image_ratio: 'factorRefImage',
+        reference_image_add_seconds: 'factorRefImageAdd',
+        audio_output_ratio: 'factorAudioOutput',
+      }
+    : {})
+
+watch([formOpen, sourceFactors, () => form.type, () => form.model], () => {
+  const source = sourceFactors.value || {}
+  tierDraft.value = Object.fromEntries(tierGroups.value.map(({ key }) => [key, { ...source[key] }]))
+  scalarDraft.value = Object.fromEntries(Object.keys(scalarFields.value).map(key => [key, source[key] ?? '']))
+}, { immediate: true })
+
+function tierKeys(group: { key: string, keys: string[] }) {
+  return [...new Set([...group.keys, ...Object.keys(tierDraft.value[group.key] || {})])]
 }
 
-/** 倍率展示：整数不带小数，小数最多两位 */
-function fmtFactor(value: number) {
-  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100)
+const factorPayload = computed(() => {
+  const result = { ...sourceFactors.value }
+  for (const [name, values] of Object.entries(tierDraft.value)) {
+    const entries = Object.entries(values).filter(([, value]) => String(value).trim())
+    if (entries.length)
+      result[name] = Object.fromEntries(entries.map(([key, value]) => [key, Number(value)]))
+    else
+      delete result[name]
+  }
+  for (const [key, value] of Object.entries(scalarDraft.value)) {
+    if (String(value).trim())
+      result[key] = Number(value)
+    else
+      delete result[key]
+  }
+  const changed = JSON.stringify(result) !== JSON.stringify(sourceFactors.value || {})
+  if (!changed)
+    return editing.value || !sourceFactors.value ? undefined : JSON.stringify(sourceFactors.value)
+  return JSON.stringify({ ...result, manual: true })
+})
+
+const factorsInvalid = computed(() => [...Object.values(tierDraft.value).flatMap(v => Object.values(v)), ...Object.values(scalarDraft.value)]
+  .some(value => String(value).trim() && !(Number(value) > 0 && Number(value) <= 1000)))
+
+function previewPoints(value: string) {
+  const n = Number(form.pointsPerUnit) * Number(value)
+  if (!(n > 0))
+    return 0
+  return Math.abs(n - Math.round(n)) < 1e-6 ? Math.max(1, Math.round(n)) : Math.ceil(n)
 }
 
 const openingId = ref<number | null>(null)
@@ -678,14 +730,14 @@ function validate() {
   const promoRaw = String(form.promoPointsPerUnit ?? '').trim()
   const promo = promoRaw === '' ? 0 : Number(promoRaw)
   errors.promoPointsPerUnit = Number.isInteger(promo) && promo >= 0 ? '' : t('modelPrice.promoInvalid')
-  const starts = localInputToTs(form.promoStartsAt)
-  const ends = localInputToTs(form.promoEndsAt)
+  const starts = localInputToTs(form.promoStartsAt, editing.value?.promoStartsAt)
+  const ends = localInputToTs(form.promoEndsAt, editing.value?.promoEndsAt)
   errors.promoEndsAt = starts > 0 && ends > 0 && ends <= starts ? t('modelPrice.promoRangeInvalid') : ''
   return !errors.model && !errors.pointsPerUnit && !errors.promoPointsPerUnit && !errors.promoEndsAt
 }
 
 async function submit() {
-  if (!validate())
+  if (!validate() || factorsInvalid.value)
     return
   saving.value = true
   try {
@@ -703,15 +755,11 @@ async function submit() {
       frame_match: form.frameMatch ? 1 : 0,
       image_input: form.imageInput === 'auto' ? '' : form.imageInput,
       abilities: form.abilities.join(','),
-      promo_starts_at: localInputToTs(form.promoStartsAt),
-      promo_ends_at: localInputToTs(form.promoEndsAt),
+      promo_starts_at: localInputToTs(form.promoStartsAt, editing.value?.promoStartsAt),
+      promo_ends_at: localInputToTs(form.promoEndsAt, editing.value?.promoEndsAt),
     }
-    // 手动给网关模型单独定价：把网关拉到的参数分档一并存下，否则只会按基准档计费
-    if (!editing.value) {
-      const factors = parseFactors(formGatewayModel.value?.priceFactors)
-      if (factors && Object.keys(factors).length)
-        payload.price_factors = JSON.stringify(factors)
-    }
+    if (factorPayload.value !== undefined)
+      payload.price_factors = factorPayload.value
     const raw = editing.value
       ? await adminModelPriceApi.update(editing.value.id, payload)
       : await adminModelPriceApi.create({ ...payload, status: 1 })
@@ -1326,7 +1374,7 @@ async function confirmImport() {
           <UFormField :label="t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
             <UInput v-model="form.memberPointsPerUnit" type="number" min="0" step="1" class="w-full" />
           </UFormField>
-          <div v-if="formFactors || formGatewayModel?.warning || formGatewayModel?.billingExpr" class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
+          <div v-if="imageForm || videoForm || formGatewayModel?.warning || formGatewayModel?.billingExpr" class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
             <p class="mb-1 text-sm font-medium text-zinc-900 dark:text-white">{{ t('modelPrice.factorsTitle') }}</p>
             <p class="mb-3 text-xs text-zinc-500">{{ t('modelPrice.factorsHint') }}</p>
             <div
@@ -1336,64 +1384,25 @@ async function confirmImport() {
               <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
               <span>{{ formGatewayModel.warning }}</span>
             </div>
-            <div v-if="formFactors" class="space-y-3">
-              <div v-if="formFactors.resolution.length">
-                <p class="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorResolution') }}</p>
-                <table class="w-full text-xs">
-                  <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    <tr v-for="entry in formFactors.resolution" :key="entry.key">
-                      <td class="py-1 pr-3 font-mono">{{ entry.key }}</td>
-                      <td class="py-1 text-right tabular-nums">×{{ fmtFactor(entry.value) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div v-if="formFactors.imageOutputTier.length">
-                <p class="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorImageTier') }}</p>
-                <table class="w-full text-xs">
-                  <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    <tr v-for="entry in formFactors.imageOutputTier" :key="entry.key">
-                      <td class="py-1 pr-3 font-mono">{{ entry.key }}</td>
-                      <td class="py-1 text-right tabular-nums">×{{ fmtFactor(entry.value) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <dl class="space-y-1 text-xs">
-                <div v-if="formFactors.imageInputRatio" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorImageInput') }}</dt>
-                  <dd class="tabular-nums">+{{ fmtFactor(formFactors.imageInputRatio) }} / {{ t('modelPrice.factorPerImage') }}</dd>
+            <div class="space-y-3">
+              <template v-for="group in tierGroups" :key="group.key">
+                <div v-if="tierKeys(group).length && tierDraft[group.key]">
+                  <p class="mb-2 text-xs font-medium">{{ t('modelPrice.' + group.title) }}</p>
+                  <label v-for="key in tierKeys(group)" :key="key" class="mb-1 grid grid-cols-[1fr_2fr_1fr] items-center gap-2 text-xs tabular-nums">
+                    <span>{{ key }}</span>
+                    <UInput v-model="tierDraft[group.key]![key]" type="number" step="any" min="0" max="1000" placeholder="× 1" />
+                    <span v-if="Number(tierDraft[group.key]?.[key]) > 0 && group.key !== 'video_input'" class="text-right">
+                      {{ t('modelPrice.factorPreview', { n: previewPoints(tierDraft[group.key]![key]!) }) }}
+                    </span>
+                  </label>
                 </div>
-                <div v-if="formFactors.videoInput.length" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInput') }}</dt>
-                  <dd class="text-right tabular-nums">{{ formFactors.videoInput.map(entry => `${entry.key} ×${fmtFactor(entry.value)}`).join('，') }}</dd>
-                </div>
-                <div v-if="formFactors.videoInputRatio" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputRatio') }}</dt>
-                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.videoInputRatio) }}</dd>
-                </div>
-                <div v-if="formFactors.videoInputAddSeconds" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputAdd') }}</dt>
-                  <dd class="tabular-nums">{{ t('modelPrice.factorAddSeconds', { n: fmtFactor(formFactors.videoInputAddSeconds) }) }}</dd>
-                </div>
-                <div v-if="formFactors.videoInputBillSeconds" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorVideoInputBillSeconds') }}</dt>
-                  <dd>{{ t('modelPrice.factorBillSecondsOn') }}</dd>
-                </div>
-                <div v-if="formFactors.referenceImageRatio" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorRefImage') }}</dt>
-                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.referenceImageRatio) }}</dd>
-                </div>
-                <div v-if="formFactors.referenceImageAddSeconds" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorRefImageAdd') }}</dt>
-                  <dd class="tabular-nums">{{ t('modelPrice.factorAddSeconds', { n: fmtFactor(formFactors.referenceImageAddSeconds) }) }}</dd>
-                </div>
-                <div v-if="formFactors.audioOutputRatio" class="flex items-center justify-between gap-3">
-                  <dt class="text-zinc-600 dark:text-zinc-300">{{ t('modelPrice.factorAudioOutput') }}</dt>
-                  <dd class="tabular-nums">×{{ fmtFactor(formFactors.audioOutputRatio) }}</dd>
-                </div>
-              </dl>
-              <p v-if="form.type === 'audio' && form.unit === 'second'" class="text-xs text-zinc-500">{{ t('modelPrice.factorAudioPerSecond') }}</p>
+              </template>
+              <label v-for="(title, key) in scalarFields" :key="key" class="flex items-center justify-between gap-2 text-xs">
+                <span>{{ t('modelPrice.' + title) }}</span>
+                <UInput v-model="scalarDraft[key]" type="number" step="any" min="0" max="1000" class="w-40" />
+              </label>
+              <p v-if="billsVideoSeconds" class="text-xs">{{ t('modelPrice.factorBillSecondsOn') }}</p>
+              <p v-if="factorsInvalid" class="text-xs text-error">{{ t('modelPrice.factorInvalid') }}</p>
             </div>
             <details v-if="formGatewayModel?.billingExpr" class="mt-3">
               <summary class="cursor-pointer text-xs text-zinc-500">{{ t('modelPrice.billingExpr') }}</summary>

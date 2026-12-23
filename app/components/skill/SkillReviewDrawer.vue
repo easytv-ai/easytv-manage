@@ -3,12 +3,15 @@ import { adminSkillApi, formatUnix, isOk } from '~/api/creative'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
 /**
- * 技能审核详情抽屉：展示作者 / 简介 / 技能指令 / 封面 / 示例视频 / 调用与收益，
+ * /admin/skill 的待审行已应用送审快照，例句和示例图与审核令牌取自同一行。
  * 可编辑 revenue_share 并随「通过」一起提交（PUT /admin/skill/:id/review）。
  */
 
 const open = defineModel<boolean>('open', { default: false })
-const props = defineProps<{ skill: Record<string, any> | null }>()
+type ReviewSkill = Record<string, any> & {
+  example_assets?: { id: number, url: string, name: string }[]
+}
+const props = defineProps<{ skill: ReviewSkill | null }>()
 const emit = defineEmits<{
   reviewed: []
   reject: [target: { id: number, title: string, reviewToken: string }]
@@ -162,6 +165,27 @@ const num = (v: unknown) => (Number(v) || 0).toLocaleString()
         <div v-if="skill.output_format">
           <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.outputFormat') }}</h3>
           <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">{{ skill.output_format }}</pre>
+        </div>
+
+        <div v-if="skill.example">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.example') }}</h3>
+          <p class="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere text-sm">{{ skill.example }}</p>
+        </div>
+
+        <div v-if="skill.example_assets?.length">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('skill.review.exampleAssets') }}</h3>
+          <div class="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
+            <figure
+              v-for="(asset, index) in skill.example_assets"
+              :key="`${asset.id}-${index}`"
+              class="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <img :src="resolveMediaUrl(asset.url)" :alt="asset.name || t('skill.review.exampleAssets')" class="block h-auto w-full">
+              <figcaption class="border-t border-zinc-200 px-2 py-1.5 text-center text-xs wrap-anywhere text-zinc-500 dark:border-zinc-800">
+                {{ asset.name || '#' + (asset.id || index + 1) }}
+              </figcaption>
+            </figure>
+          </div>
         </div>
 
         <div v-if="videoUrl">

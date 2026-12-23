@@ -161,7 +161,6 @@ export interface SiteSettings {
 
 export type PublishStatus = 1 | 2
 export type CategoryScope = 'work' | 'skill'
-export type ProjectType = 'video' | 'canvas'
 export type AssetType = 'video' | 'image' | 'audio'
 
 export interface AdminShowcase {
@@ -216,7 +215,6 @@ export interface AdminProject {
   id: number
   title: string
   ownerName: string
-  type: ProjectType
   status: PublishStatus
   trashExpiresAt?: number
   trashAssets?: boolean
@@ -258,7 +256,7 @@ export interface AdminCanvas {
   title: string
   ownerName: string
   nodeCount: number
-  publicVisible: boolean
+  projectId: number
   status: PublishStatus
   createdAt: string
 }

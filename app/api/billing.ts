@@ -152,7 +152,7 @@ export type ModelPricePayload = {
   image_input?: string
   /** 媒体能力标签（API.md 23.1），逗号分隔；空串=按模型名推断 */
   abilities?: string
-  /** 参数分档倍率表（JSON 对象字符串）；只在新建时生效 */
+  /** 参数分档倍率表（JSON 对象字符串），更新时省略则保留原值 */
   price_factors?: string
 }
 

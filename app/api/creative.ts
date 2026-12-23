@@ -19,17 +19,14 @@ export const adminProjectApi = {
     return http.get('/admin/project', query)
   },
   /** 1 恢复 / 2 移入回收站 */
-  setStatus(id: number, status: 1 | 2, canvasIds?: number[]) {
-    return http.put(`/admin/project/${id}/status`, { status, canvas_ids: canvasIds })
+  setStatus(id: number, status: 1 | 2) {
+    return http.put(`/admin/project/${id}/status`, { status })
   },
 }
 
 export const adminCanvasApi = {
   list(query: AdminPageQuery & { project_id?: number } = {}) {
     return http.get('/admin/canvas', query)
-  },
-  setStatus(id: number, status: 1 | 2) {
-    return http.put(`/admin/canvas/${id}/status`, { status })
   },
 }
 
