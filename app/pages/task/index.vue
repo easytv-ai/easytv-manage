@@ -14,7 +14,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<any[]>([])
-const review = ref<{ billed: number, pending: number, usd: number } | null>(null)
+const review = ref<{ billed: number, pending: number, usd: number, over_quote?: number } | null>(null)
 const DRAFT_DEFAULT = { review: false, userId: '', type: '__all__', status: '__all__' }
 const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
@@ -69,6 +69,8 @@ function statusColor(status: string) {
   return 'neutral'
 }
 function pointsText(item: any) {
+  if (item.delivery === 'accounting')
+    return t('task.accounting', { count: item.reserved })
   if (item.status === 'succeeded')
     return `${item.costPoints} ${t('common.points')}`
   if (item.status === 'pending' || item.status === 'running')
@@ -84,6 +86,9 @@ function toRow(item: any) {
     delivery: item.delivery_state || '',
     cost: Number(item.provider_cost_usd) || 0,
     reserved: Number(item.delivery_points) || 0,
+    equivalent: Number(item.provider_points) || 0,
+    refunded: Number(item.refunded_points) || 0,
+    unverified: ['unknown', 'undelivered', 'unverified'].includes(item.delivery_state) || (item.delivery_state === 'rejected' && !!item.provider_request_id),
     userId: item.user_id,
     userName: item.owner_name || `#${item.user_id}`,
     type: item.type || '',
@@ -204,7 +209,7 @@ async function copyPrompt(text: string) {
         </ManageFilterField>
     </ManageFilterBar>
     <p v-if="review" class="my-3 text-sm text-zinc-600 dark:text-zinc-300">
-      {{ t('task.reviewTotals', { billed: review.billed, cost: review.usd.toFixed(6), pending: review.pending }) }}
+      {{ t('task.reviewTotals', { billed: review.billed, cost: review.usd.toFixed(6), pending: review.pending, over: review.over_quote ?? 0 }) }}
     </p>
 
     <div class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
@@ -243,7 +248,8 @@ async function copyPrompt(text: string) {
                     {{ statusLabel(item.status) }}{{ item.status === 'running' && item.progress ? ` ${item.progress}%` : '' }}
                   </UBadge>
                   <p v-if="item.status === 'failed' && item.delivery === 'billed'" class="mt-1 text-xs text-rose-600">{{ t('task.billed') }} USD {{ item.cost }}</p>
-                  <p v-else-if="item.status === 'failed' && ['unknown', 'undelivered'].includes(item.delivery)" class="mt-1 text-xs text-amber-600">{{ t('task.unverified') }}</p>
+                  <p v-else-if="item.delivery === 'over_quote'" class="mt-1 text-xs text-rose-600">{{ t('task.overQuote') }}</p>
+                  <p v-else-if="item.unverified" class="mt-1 text-xs text-amber-600">{{ t('task.unverified') }}</p>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3" :title="item.model">{{ item.model || '—' }}</td>
                 <td class="max-w-0 w-full px-4 py-3 text-zinc-600 dark:text-zinc-300">
@@ -272,9 +278,14 @@ async function copyPrompt(text: string) {
           <p><span class="text-zinc-500">{{ t('common.code') }}</span>　{{ detailItem.taskNo || detailItem.id }}</p>
           <p v-if="detailItem.remoteId" class="break-all"><span class="text-zinc-500">{{ t('task.remoteId') }}</span>　{{ detailItem.remoteId }}</p>
           <p v-if="detailItem.requestId" class="break-all"><span class="text-zinc-500">{{ t('task.requestId') }}</span>　{{ detailItem.requestId }}</p>
-          <p v-if="detailItem.status === 'failed' && detailItem.reserved">{{ t('task.refunded', { count: detailItem.reserved }) }}</p>
-          <p v-if="detailItem.delivery === 'billed'">{{ t('task.billed') }} USD {{ detailItem.cost }}</p>
-          <p v-else-if="['unknown', 'undelivered'].includes(detailItem.delivery)">{{ t('task.unverified') }}</p>
+          <p v-if="detailItem.refunded">{{ t('task.refunded', { count: detailItem.refunded }) }}</p>
+          <p v-if="['billed', 'free', 'matched', 'over_quote'].includes(detailItem.delivery)">
+            {{ t('task.billed') }} USD {{ detailItem.cost }}
+            <span v-if="['matched', 'over_quote'].includes(detailItem.delivery)">
+              · {{ t('task.equivalent', { count: detailItem.equivalent, reserved: detailItem.reserved }) }}
+            </span>
+          </p>
+          <p v-else-if="detailItem.unverified">{{ t('task.unverified') }}</p>
           <p><span class="text-zinc-500">{{ t('common.user') }}</span>　{{ detailItem.userName }}</p>
           <p><span class="text-zinc-500">{{ t('common.type') }}</span>　{{ typeLabel(detailItem.type) }}</p>
           <p><span class="text-zinc-500">{{ t('common.status') }}</span>　{{ statusLabel(detailItem.status) }}{{ detailItem.status === 'running' && detailItem.progress ? ` ${detailItem.progress}%` : '' }}</p>

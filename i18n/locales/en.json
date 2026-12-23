@@ -1320,9 +1320,12 @@
     "colName": "Canvas"
   },
   "task": {
-    "review": "Refund reconciliation",
-    "reviewTotals": "Across all refunds, the provider billed {billed} tasks for USD {cost}. Another {pending} await verification.",
-    "billed": "Provider charge",
+    "review": "Generation billing review",
+    "reviewTotals": "Gateway records for {billed} refunded tasks total USD {cost} across all accounts. {over} tasks exceeded the hold and {pending} await verification.",
+    "billed": "Gateway usage log",
+    "accounting": "{count} points held, awaiting settlement",
+    "overQuote": "Cost exceeds hold",
+    "equivalent": "Equivalent to {count} points, originally held {reserved} points",
     "unverified": "Provider cost unverified",
     "remoteId": "Provider task ID",
     "requestId": "Provider request ID",

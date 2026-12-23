@@ -1320,9 +1320,12 @@
     "colName": "画布名"
   },
   "task": {
-    "review": "退款对账",
-    "reviewTotals": "全站已退款任务中，上游已计费 {billed} 笔，共 {cost} 美元。另有 {pending} 笔待核实。",
-    "billed": "上游已计费",
+    "review": "生成费用对账",
+    "reviewTotals": "全站已退积分且有消费记录 {billed} 笔，记录金额共 {cost} 美元。另有 {over} 笔超出预扣，{pending} 笔待核实。",
+    "billed": "网关消费记录",
+    "accounting": "预扣 {count} 积分，待结算",
+    "overQuote": "费用超出预扣",
+    "equivalent": "折合 {count} 积分，原预扣 {reserved} 积分",
     "unverified": "上游费用待核实",
     "remoteId": "网关任务号",
     "requestId": "网关请求号",

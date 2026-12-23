@@ -1320,9 +1320,12 @@
     "colName": "畫布名"
   },
   "task": {
-    "review": "退款對帳",
-    "reviewTotals": "全站已退款任務中，上游已計費 {billed} 筆，共 {cost} 美元。另有 {pending} 筆待核實。",
-    "billed": "上游已計費",
+    "review": "生成費用對帳",
+    "reviewTotals": "全站已退積分且有消費記錄 {billed} 筆，記錄金額共 {cost} 美元。另有 {over} 筆超出預扣，{pending} 筆待核實。",
+    "billed": "閘道消費記錄",
+    "accounting": "預扣 {count} 積分，待結算",
+    "overQuote": "費用超出預扣",
+    "equivalent": "折合 {count} 積分，原預扣 {reserved} 積分",
     "unverified": "上游費用待核實",
     "remoteId": "閘道任務編號",
     "requestId": "閘道請求編號",
