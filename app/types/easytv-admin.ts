@@ -202,6 +202,8 @@ export interface AdminSkill {
 }
 
 export interface AdminBanner {
+  locale: string
+  videoUrl: string
   id: number
   title: string
   cover: string

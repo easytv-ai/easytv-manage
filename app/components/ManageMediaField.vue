@@ -8,6 +8,7 @@ const props = defineProps<{
   uploading: boolean
   disabled: boolean
   description: string
+  portrait?: boolean
   video?: boolean
   uploadLabel?: string
   placeholder?: string
@@ -57,9 +58,9 @@ const accept = computed(() => props.video
         </UButton>
       </div>
     </div>
-    <div v-if="preview" class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-zinc-950">
+    <div v-if="preview" class="relative flex items-center justify-center overflow-hidden rounded-xl bg-zinc-950" :class="portrait ? 'mx-auto aspect-[4/5] w-full max-w-56' : 'aspect-video'">
       <p v-if="failed" class="px-4 text-center text-sm text-zinc-200">{{ t('editor.previewFailed') }}</p>
-      <video v-else-if="video" :key="preview" :src="preview" :muted="muted" controls playsinline preload="metadata" class="size-full" @error="failed = true" />
+      <video v-else-if="video" :key="preview" :src="preview" :muted="muted" controls playsinline preload="metadata" class="size-full" :class="{ 'object-cover': portrait }" @error="failed = true" />
       <img v-else :key="preview" :src="preview" :alt="label" class="size-full object-cover" @error="failed = true">
       <span v-if="uploading" class="absolute inset-0 flex items-center justify-center bg-black/60 text-sm text-white">{{ t('common.uploading') }}</span>
     </div>

@@ -3,6 +3,7 @@ import http from '~/api/http'
 /** 内容运营：Banner / 公告，路径与后端管理接口一致 */
 
 export type BannerPayload = {
+  locale?: string
   title?: string
   subtitle?: string
   tag?: string
@@ -24,19 +25,22 @@ export type NoticePayload = {
   status?: 1 | 2
 }
 
-export const adminBannerApi = {
-  list(query: Record<string, unknown>) {
-    return http.get('/admin/banner', query)
-  },
-  create(data: BannerPayload) {
-    return http.post('/admin/banner', data)
-  },
-  update(id: number, data: BannerPayload) {
-    return http.put(`/admin/banner/${id}`, data)
-  },
-  remove(id: number) {
-    return http.delete(`/admin/banner/${id}`)
-  },
+export function adminDisplayApi(placement: 'home' | 'login') {
+  const path = placement === 'login' ? '/admin/login-showcase' : '/admin/banner'
+  return {
+    list(query: Record<string, unknown>) {
+      return http.get(path, query)
+    },
+    create(data: BannerPayload) {
+      return http.post(path, data)
+    },
+    update(id: number, data: BannerPayload) {
+      return http.put(`${path}/${id}`, data)
+    },
+    remove(id: number) {
+      return http.delete(`${path}/${id}`)
+    },
+  }
 }
 
 export const adminNoticeApi = {

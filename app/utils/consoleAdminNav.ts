@@ -69,6 +69,7 @@ export const CONSOLE_ADMIN_NAV_GROUPS: ConsoleNavGroup[] = [
     icon: 'i-lucide-megaphone',
     links: [
       { to: '/banner', labelKey: 'console.nav.banner' },
+      { to: '/login-showcase', labelKey: 'console.nav.loginShowcase' },
       { to: '/notice', labelKey: 'console.nav.notice' },
       { to: '/notification', labelKey: 'console.nav.notification' },
       { to: '/campaign', labelKey: 'console.nav.campaign', superAdminOnly: true },
