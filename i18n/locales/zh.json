@@ -1294,6 +1294,13 @@
     "colName": "画布名"
   },
   "task": {
+    "review": "退款对账",
+    "reviewTotals": "全站已退款任务中，上游已计费 {billed} 笔，共 {cost} 美元。另有 {pending} 笔待核实。",
+    "billed": "上游已计费",
+    "unverified": "上游费用待核实",
+    "remoteId": "网关任务号",
+    "requestId": "网关请求号",
+    "refunded": "已退回 {count} 积分",
     "pageTitle": "任务中心",
     "title": "任务中心",
     "description": "查看全站生成任务，按用户、类型和状态筛选，并查看结果与失败原因。",

@@ -1294,6 +1294,13 @@
     "colName": "Canvas"
   },
   "task": {
+    "review": "Refund reconciliation",
+    "reviewTotals": "Across all refunds, the provider billed {billed} tasks for USD {cost}. Another {pending} await verification.",
+    "billed": "Provider charge",
+    "unverified": "Provider cost unverified",
+    "remoteId": "Provider task ID",
+    "requestId": "Provider request ID",
+    "refunded": "Refunded {count} points",
     "pageTitle": "Tasks",
     "title": "Tasks",
     "description": "Review all generation tasks, filter by user, type, and status, and inspect results or errors.",

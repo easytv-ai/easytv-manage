@@ -1294,6 +1294,13 @@
     "colName": "畫布名"
   },
   "task": {
+    "review": "退款對帳",
+    "reviewTotals": "全站已退款任務中，上游已計費 {billed} 筆，共 {cost} 美元。另有 {pending} 筆待核實。",
+    "billed": "上游已計費",
+    "unverified": "上游費用待核實",
+    "remoteId": "閘道任務編號",
+    "requestId": "閘道請求編號",
+    "refunded": "已退回 {count} 積分",
     "pageTitle": "任務中心",
     "title": "任務中心",
     "description": "查看全站生成任務，依用戶、類型和狀態篩選，並查看結果與失敗原因。",

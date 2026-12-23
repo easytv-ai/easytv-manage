@@ -14,7 +14,8 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<any[]>([])
-const DRAFT_DEFAULT = { userId: '', type: '__all__', status: '__all__' }
+const review = ref<{ billed: number, pending: number, usd: number } | null>(null)
+const DRAFT_DEFAULT = { review: false, userId: '', type: '__all__', status: '__all__' }
 const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
 const detailOpen = ref(false)
@@ -78,6 +79,11 @@ function toRow(item: any) {
   return {
     id: item.id,
     taskNo: item.task_no || '',
+    remoteId: item.provider_task_id || '',
+    requestId: item.provider_request_id || '',
+    delivery: item.delivery_state || '',
+    cost: Number(item.provider_cost_usd) || 0,
+    reserved: Number(item.delivery_points) || 0,
     userId: item.user_id,
     userName: item.owner_name || `#${item.user_id}`,
     type: item.type || '',
@@ -106,8 +112,10 @@ const fetchList = useClientListFetch(async () => {
       page_size: pageSize.value,
       user_id: applied.value.userId ? Number(applied.value.userId) : undefined,
       type: applied.value.type === '__all__' ? undefined : applied.value.type,
-      status: applied.value.status === '__all__' ? undefined : applied.value.status,
+      delivery_review: applied.value.review ? 1 : undefined,
+      status: applied.value.review || applied.value.status === '__all__' ? undefined : applied.value.status,
     })
+    review.value = raw?.data?.review ?? null
     const parsed = parsePaged(raw)
     if (!parsed) {
       rows.value = []
@@ -190,10 +198,14 @@ async function copyPrompt(text: string) {
         <ManageFilterField :label="t('common.type')" :value="applied.type">
           <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
         </ManageFilterField>
-        <ManageFilterField :label="t('common.status')" :value="applied.status">
+        <UCheckbox v-model="draft.review" :label="t('task.review')" />
+        <ManageFilterField v-if="!draft.review" :label="t('common.status')" :value="applied.status">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>
+    <p v-if="review" class="my-3 text-sm text-zinc-600 dark:text-zinc-300">
+      {{ t('task.reviewTotals', { billed: review.billed, cost: review.usd.toFixed(6), pending: review.pending }) }}
+    </p>
 
     <div class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
       <div v-if="loading && !listReady" class="flex min-h-72 flex-col items-center justify-center gap-3 text-zinc-500">
@@ -230,6 +242,8 @@ async function copyPrompt(text: string) {
                   <UBadge :color="statusColor(item.status)" variant="subtle">
                     {{ statusLabel(item.status) }}{{ item.status === 'running' && item.progress ? ` ${item.progress}%` : '' }}
                   </UBadge>
+                  <p v-if="item.status === 'failed' && item.delivery === 'billed'" class="mt-1 text-xs text-rose-600">{{ t('task.billed') }} USD {{ item.cost }}</p>
+                  <p v-else-if="item.status === 'failed' && ['unknown', 'undelivered'].includes(item.delivery)" class="mt-1 text-xs text-amber-600">{{ t('task.unverified') }}</p>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3" :title="item.model">{{ item.model || '—' }}</td>
                 <td class="max-w-0 w-full px-4 py-3 text-zinc-600 dark:text-zinc-300">
@@ -256,6 +270,11 @@ async function copyPrompt(text: string) {
       <template #body>
         <div v-if="detailItem" class="grid gap-3 text-sm">
           <p><span class="text-zinc-500">{{ t('common.code') }}</span>　{{ detailItem.taskNo || detailItem.id }}</p>
+          <p v-if="detailItem.remoteId" class="break-all"><span class="text-zinc-500">{{ t('task.remoteId') }}</span>　{{ detailItem.remoteId }}</p>
+          <p v-if="detailItem.requestId" class="break-all"><span class="text-zinc-500">{{ t('task.requestId') }}</span>　{{ detailItem.requestId }}</p>
+          <p v-if="detailItem.status === 'failed' && detailItem.reserved">{{ t('task.refunded', { count: detailItem.reserved }) }}</p>
+          <p v-if="detailItem.delivery === 'billed'">{{ t('task.billed') }} USD {{ detailItem.cost }}</p>
+          <p v-else-if="['unknown', 'undelivered'].includes(detailItem.delivery)">{{ t('task.unverified') }}</p>
           <p><span class="text-zinc-500">{{ t('common.user') }}</span>　{{ detailItem.userName }}</p>
           <p><span class="text-zinc-500">{{ t('common.type') }}</span>　{{ typeLabel(detailItem.type) }}</p>
           <p><span class="text-zinc-500">{{ t('common.status') }}</span>　{{ statusLabel(detailItem.status) }}{{ detailItem.status === 'running' && detailItem.progress ? ` ${detailItem.progress}%` : '' }}</p>

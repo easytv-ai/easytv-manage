@@ -114,7 +114,7 @@ export const adminAssetApi = {
 }
 
 export const adminTaskApi = {
-  list(query: AdminPageQuery & { type?: string } = {}) {
+  list(query: AdminPageQuery & { type?: string, delivery_review?: number } = {}) {
     return http.get('/admin/task', query)
   },
 }
