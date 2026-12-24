@@ -42,7 +42,7 @@ function loadView(name, user, http) {
     if (sfc) exports.default.render = exports.render
     return modules[id] = exports
   }
-  Object.assign(imports, load('~/composables/useAdminAccess'), load('~/composables/useListReadyState'))
+  Object.assign(imports, load('~/composables/useAdminAccess'), load('~/composables/useListReadyState'), load('~/composables/useRowSelection'))
   return { view: load('~/' + name + '.vue').default, modal: load('~/components/ManageConfirmModal.vue').default }
 }
 
@@ -97,6 +97,7 @@ export async function mount(t, name, respond, role = 10, props = {}) {
   }, props)
   app.component('ManageConfirmModal', modal)
   for (const tag of ['ManagePageHeader', 'ManageFilterBar', 'ManageFilterField', 'ManageSelect', 'ConsoleTablePagination',
+    'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber',
     'UButton', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
     app.component(tag, {
       inheritAttrs: false,

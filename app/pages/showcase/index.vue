@@ -15,7 +15,8 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminShowcase[]>([])
-const draft = reactive({ title: '', category: '__all__', status: '__all__' })
+const defaultFilters = { title: '', category: '__all__', status: '1' }
+const draft = reactive({ ...defaultFilters })
 const applied = ref({ ...draft })
 const formOpen = ref(false)
 const editing = ref<AdminShowcase | null>(null)
@@ -80,7 +81,9 @@ async function loadCategories() {
     categories.value = parsed.items.map((item: any) => String(item.name))
 }
 
+let listRequest = 0
 const fetchList = useClientListFetch(async () => {
+  const request = ++listRequest
   beginListLoad()
   try {
     const raw = await adminWorkApi.list({
@@ -91,6 +94,8 @@ const fetchList = useClientListFetch(async () => {
       category: applied.value.category === '__all__' ? undefined : applied.value.category,
       status: applied.value.status === '__all__' ? undefined : applied.value.status,
     })
+    if (request !== listRequest)
+      return
     const parsed = parsePaged(raw)
     if (!parsed) {
       rows.value = []
@@ -98,12 +103,19 @@ const fetchList = useClientListFetch(async () => {
       notify(raw?.message ?? t('showcase.loadFail'), 'error')
       return
     }
-    rows.value = parsed.items.map(toRow)
     total.value = parsed.total
+    const lastPage = Math.max(1, Math.ceil(parsed.total / pageSize.value))
+    if (page.value > lastPage) {
+      page.value = lastPage
+      return
+    }
+    raws.clear()
+    rows.value = parsed.items.map(toRow)
     markListReady()
   }
   finally {
-    loading.value = false
+    if (request === listRequest)
+      loading.value = false
   }
 })
 
@@ -114,17 +126,19 @@ onMounted(() => {
 watch([page, pageSize], ([, size], [, prevSize]) => {
   if (size !== prevSize)
     page.value = 1
-  void fetchList(`${page.value}-${pageSize.value}`)
+  void fetchList(`${page.value}-${pageSize.value}-${listRequest}`)
 })
 
 function search() {
   applied.value = { title: draft.title.trim(), category: draft.category, status: draft.status }
-  page.value = 1
-  void fetchList(`s-${Date.now()}`)
+  if (page.value !== 1)
+    page.value = 1
+  else
+    void fetchList(`s-${listRequest}`)
 }
 
 function reset() {
-  Object.assign(draft, { title: '', category: '__all__', status: '__all__' })
+  Object.assign(draft, defaultFilters)
   search()
 }
 
@@ -225,6 +239,8 @@ function clearPickKeyword() {
 }
 
 function openPick() {
+  // 作者可能已在其他窗口重新上架，打开候选时也同步当前精选页。
+  void fetchList(`pick-${listRequest}`)
   pickKeyword.value = ''
   pickCategory.value = '__all__'
   pickOpen.value = true
@@ -240,7 +256,7 @@ async function pick(item: AdminShowcase) {
     return
   picking.value = item.id
   try {
-    const raw = await adminWorkApi.update(item.id, { featured: 1, sort_order: total.value + 1 })
+    const raw = await adminWorkApi.update(item.id, { featured: 1 })
     if (!isOk(raw)) {
       notify(raw?.message ?? t('common.opFail'), 'error')
       return
@@ -508,7 +524,10 @@ async function confirm() {
                     <div class="h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">
                       <img :src="item.cover || DEFAULT_WORK_COVER" alt="" class="h-full w-full object-cover">
                     </div>
-                    <div class="min-w-0 truncate font-medium" :title="item.title">{{ item.title }}</div>
+                    <div class="min-w-0">
+                      <div class="truncate font-medium" :title="item.title">{{ item.title }}</div>
+                      <div class="mt-0.5 font-mono text-xs text-muted">#{{ item.id }}</div>
+                    </div>
                   </div>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.authorName }}</td>
@@ -617,7 +636,7 @@ async function confirm() {
                 </div>
                 <div class="p-3">
                   <p class="truncate text-sm font-medium text-highlighted" :title="item.title">{{ item.title }}</p>
-                  <p class="mt-0.5 truncate text-xs text-muted">{{ item.authorName }} · {{ item.createdAt }}</p>
+                  <p class="mt-0.5 truncate text-xs text-muted">#{{ item.id }} · {{ item.authorName }} · {{ item.createdAt }}</p>
                 </div>
               </button>
             </div>

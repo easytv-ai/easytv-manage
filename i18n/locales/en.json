@@ -534,9 +534,9 @@
   "showcase": {
     "pageTitle": "Showcase films",
     "title": "Showcase films",
-    "description": "Featured films pin to the top of the Studio feed by sort weight. You can edit category and cover, unpublish, or remove from showcase.",
+    "description": "Only published films are shown by default. Unpublished films keep their featured status and rank, and return automatically when republished. Filter by unpublished status to see them.",
     "empty": "No showcase films yet",
-    "emptyDesc": "Click “Add to showcase” to pick published works for the home feed.",
+    "emptyDesc": "Change the status filter to see other featured films or add a published film to the showcase.",
     "create": "Add to showcase",
     "loadFail": "Failed to load featured works",
     "workLoadFail": "Failed to load works",
