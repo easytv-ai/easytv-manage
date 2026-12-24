@@ -75,6 +75,7 @@ type PriceRow = {
   label: string
   unit: 'second' | 'image' | 'call'
   pointsPerUnit: number
+  autoPrice: boolean | null
   memberPointsPerUnit: number
   status: 1 | 2
   /** 是否出现在网关拉取清单里 */
@@ -152,6 +153,7 @@ const form = reactive({
   label: '',
   unit: 'second' as PriceRow['unit'],
   pointsPerUnit: '',
+  autoPrice: false,
   memberPointsPerUnit: '',
   promoPointsPerUnit: '',
   promoLabel: '',
@@ -217,6 +219,10 @@ const confirmAction = ref<'status' | 'delete' | 'clearLabels'>('status')
 const confirmItem = ref<PriceRow | null>(null)
 const confirming = ref(false)
 const autoLabeling = ref(false)
+type AutoPriceSummary = { total: number, manual: number, free: number }
+const autoPriceSummary = ref<AutoPriceSummary | null>(null)
+const autoPriceOpen = ref(false)
+const autoPriceBusy = ref(false)
 const importOpen = ref(false)
 // 导入时按网关新规则重算已有模型价格（覆盖手填单价），默认关
 const reprice = ref(false)
@@ -376,6 +382,7 @@ function toRow(item: any, availableSet: Set<string>): PriceRow {
     label: item.label || '',
     unit: item.unit || 'call',
     pointsPerUnit: Number(item.points_per_unit) || 0,
+    autoPrice: item.auto_price ?? null,
     memberPointsPerUnit: Number(item.member_points_per_unit) || 0,
     status: item.status === 2 ? 2 : 1,
     available: availableSet.has(item.model),
@@ -536,6 +543,7 @@ function openCreate(preset?: GatewayModel) {
     label: preset?.label ?? '',
     unit: preset?.unit || defaultUnit(type),
     pointsPerUnit: preset?.suggestPoints ? String(preset.suggestPoints) : '',
+    autoPrice: false,
     memberPointsPerUnit: '',
     promoPointsPerUnit: '',
     promoLabel: '',
@@ -639,6 +647,7 @@ const scalarFields = computed(() => imageForm.value
         ...(!billsVideoSeconds.value && { video_input_ratio: 'factorVideoInputRatio', video_input_add_seconds: 'factorVideoInputAdd' }),
         reference_image_ratio: 'factorRefImage',
         reference_image_add_seconds: 'factorRefImageAdd',
+        image_input_ratio: 'factorImageInput',
         audio_output_ratio: 'factorAudioOutput',
       }
     : {})
@@ -707,6 +716,7 @@ async function openEdit(row: PriceRow) {
     label: item.label,
     unit: item.unit,
     pointsPerUnit: String(item.pointsPerUnit),
+    autoPrice: item.autoPrice === true,
     memberPointsPerUnit: item.memberPointsPerUnit ? String(item.memberPointsPerUnit) : '',
     promoPointsPerUnit: item.promoPointsPerUnit ? String(item.promoPointsPerUnit) : '',
     promoLabel: item.promoLabel,
@@ -746,7 +756,6 @@ async function submit() {
       type: form.type,
       label: form.label.trim(),
       unit: form.unit,
-      points_per_unit: Number(form.pointsPerUnit),
       member_points_per_unit: Number(form.memberPointsPerUnit) || 0,
       promo_points_per_unit: Number(form.promoPointsPerUnit) || 0,
       promo_label: form.promoLabel.trim(),
@@ -758,6 +767,12 @@ async function submit() {
       promo_starts_at: localInputToTs(form.promoStartsAt, editing.value?.promoStartsAt),
       promo_ends_at: localInputToTs(form.promoEndsAt, editing.value?.promoEndsAt),
     }
+    // 编辑期间可能刚好同步过价格，保存其他字段时不回写旧标准价。
+    const current = editing.value
+    if (!current || (!form.autoPrice && Number(form.pointsPerUnit) !== current.pointsPerUnit))
+      payload.points_per_unit = Number(form.pointsPerUnit)
+    if (!current || form.autoPrice !== (current.autoPrice === true) || payload.points_per_unit !== undefined)
+      payload.auto_price = form.autoPrice
     if (factorPayload.value !== undefined)
       payload.price_factors = factorPayload.value
     const raw = editing.value
@@ -790,6 +805,54 @@ function requestConfirm(item: PriceRow, action: 'status' | 'delete') {
   confirmItem.value = item
   confirmAction.value = action
   confirmOpen.value = true
+}
+
+async function previewAutoPrices() {
+  if (autoPriceBusy.value)
+    return
+  autoPriceBusy.value = true
+  try {
+    // 后端统计全部定价行，列表可能只加载了前几页。
+    const raw = await adminModelPriceApi.autoPriceSummary() as { success?: boolean, message?: string, data?: AutoPriceSummary }
+    if (!isOk(raw) || !raw.data) {
+      notify(raw?.message || t('common.opFail'), 'error')
+      return
+    }
+    if (!raw.data.total) {
+      notify(t('modelPrice.autoPriceAllEnabled'), 'info')
+      return
+    }
+    autoPriceSummary.value = raw.data
+    autoPriceOpen.value = true
+  }
+  catch {
+    notify(t('common.opFail'), 'error')
+  }
+  finally {
+    autoPriceBusy.value = false
+  }
+}
+
+async function enableAllAutoPrices() {
+  if (autoPriceBusy.value || !autoPriceOpen.value)
+    return
+  autoPriceBusy.value = true
+  try {
+    const raw = await adminModelPriceApi.enableAllAutoPrices() as { success?: boolean, message?: string, data?: { enabled: number } }
+    if (!isOk(raw) || !raw.data) {
+      notify(raw?.message || t('common.opFail'), 'error')
+      return
+    }
+    autoPriceOpen.value = false
+    notify(t('modelPrice.autoPriceEnabled', { count: raw.data.enabled }), 'success')
+    await fetchAll(`auto-price-${Date.now()}`)
+  }
+  catch {
+    notify(t('common.opFail'), 'error')
+  }
+  finally {
+    autoPriceBusy.value = false
+  }
 }
 
 function requestClearLabels() {
@@ -937,6 +1000,16 @@ async function confirmImport() {
           @click="openBrowse"
         >
           {{ t('modelPrice.importUnpriced') }}
+        </UButton>
+        <UButton
+          type="button"
+          variant="soft"
+          icon="i-lucide-refresh-ccw"
+          :loading="autoPriceBusy && !autoPriceOpen"
+          :disabled="autoPriceBusy || confirming || importing || syncingAll"
+          @click="previewAutoPrices"
+        >
+          {{ t('modelPrice.enableAllAutoPrices') }}
         </UButton>
         <UButton
           type="button"
@@ -1139,7 +1212,12 @@ async function confirmImport() {
               </td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3">{{ TYPE_LABEL[item.type] }}</td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3">{{ UNIT_LABEL[item.unit] }}</td>
-              <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">{{ item.pointsPerUnit }} {{ t('modelPrice.points') }}</td>
+              <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">
+                {{ item.pointsPerUnit }} {{ t('modelPrice.points') }}
+                <div class="mt-0.5 text-xs" :class="item.autoPrice ? 'text-primary' : 'text-zinc-500'">
+                  {{ item.autoPrice == null ? t('modelPrice.pricePending') : item.autoPrice ? t('modelPrice.priceAuto') : t('modelPrice.priceManual') }}
+                </div>
+              </td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">{{ item.memberPointsPerUnit ? `${item.memberPointsPerUnit} ${t('modelPrice.points')}` : t('modelPrice.sameAsStd') }}</td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">
                 <span v-if="promoState(item) === 'none'" class="text-zinc-400">—</span>
@@ -1188,6 +1266,23 @@ async function confirmImport() {
         <ConsoleTablePagination v-model:page="page" v-model:page-size="pageSize" :total="total" />
       </template>
     </div>
+
+    <ManageConfirmModal
+      v-model:open="autoPriceOpen"
+      :title="t('modelPrice.autoPriceConfirm')"
+      tone="warning"
+      :confirm-text="t('modelPrice.enableAllAutoPrices')"
+      :loading="autoPriceBusy"
+      @confirm="enableAllAutoPrices"
+    >
+      <template v-if="autoPriceSummary">
+        <p>{{ t('modelPrice.autoPriceScope', autoPriceSummary) }}</p>
+        <p v-if="autoPriceSummary.free" class="font-medium text-amber-700 dark:text-amber-300">
+          {{ t('modelPrice.autoPriceFreeWarn', { count: autoPriceSummary.free }) }}
+        </p>
+        <p>{{ t('modelPrice.autoPriceEffect') }}</p>
+      </template>
+    </ManageConfirmModal>
 
     <ManageConfirmModal
       v-model:open="confirmOpen"
@@ -1355,7 +1450,7 @@ async function confirmImport() {
                   :placeholder="t('modelPrice.suggestNone')"
                 />
                 <UButton
-                  v-if="formSuggestPoints != null"
+                  v-if="formSuggestPoints != null && !(editing && form.autoPrice)"
                   type="button"
                   color="neutral"
                   variant="outline"
@@ -1368,9 +1463,14 @@ async function confirmImport() {
               </div>
             </UFormField>
             <UFormField :label="t('modelPrice.stdPoints')" required :error="errors.pointsPerUnit || undefined">
-              <UInput v-model="form.pointsPerUnit" type="number" min="0" step="1" class="w-full" />
+              <UInput v-model="form.pointsPerUnit" :disabled="!!editing && form.autoPrice" type="number" min="0" step="1" class="w-full" />
             </UFormField>
           </div>
+          <USwitch
+            v-model="form.autoPrice"
+            :label="t('modelPrice.autoPrice')"
+            :description="t('modelPrice.autoPriceHint')"
+          />
           <UFormField :label="t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
             <UInput v-model="form.memberPointsPerUnit" type="number" min="0" step="1" class="w-full" />
           </UFormField>

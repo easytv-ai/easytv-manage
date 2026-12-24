@@ -135,6 +135,7 @@ export type ModelPricePayload = {
   label?: string
   unit?: 'second' | 'image' | 'call'
   points_per_unit?: number
+  auto_price?: boolean
   member_points_per_unit?: number
   status?: 1 | 2
   /** 促销价：0 取消促销；起止为 Unix 秒，0 表示立即 / 不限 */
@@ -180,6 +181,12 @@ export const adminModelPriceApi = {
   /** POST /admin/model-price/sync-gateway：全部定价行逐个同步 */
   syncGatewayAll(force = false) {
     return http.post(`/admin/model-price/sync-gateway${force ? '?force=1' : ''}`, {})
+  },
+  autoPriceSummary() {
+    return http.get('/admin/model-price/auto-price-summary')
+  },
+  enableAllAutoPrices() {
+    return http.post('/admin/model-price/enable-auto-price', {})
   },
   /** POST /admin/model-price/clear-labels：清空全部自定义展示名（早期网关导入写进来的英文描述） */
   clearLabels() {

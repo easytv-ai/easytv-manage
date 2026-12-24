@@ -17,7 +17,6 @@ const gatewayForm = reactive({
   userId: '',
   uploadBaseUrl: '',
   usdRate: '7.3',
-  partnerDiscount: '1',
   alertUsd: '20',
 })
 const qiniuForm = reactive({
@@ -31,7 +30,6 @@ const errors = reactive({
   baseUrl: '',
   pricingBaseUrl: '',
   usdRate: '',
-  partnerDiscount: '',
   alertUsd: '',
 })
 const saveLoading = reactive({
@@ -51,7 +49,6 @@ let gatewaySnapshot = {
   pricingBaseUrl: '',
   uploadBaseUrl: '',
   usdRate: '7.3',
-  partnerDiscount: '1',
   hasApiKey: false,
   hasAccessToken: false,
   userId: '',
@@ -81,7 +78,6 @@ function applyConfig(raw: any) {
   gatewayForm.userId = String(gateway.user_id || '')
   gatewayForm.uploadBaseUrl = String(data.upload_base_url || '')
   gatewayForm.usdRate = String(pricing.usd_rate ?? 7.3)
-  gatewayForm.partnerDiscount = String(pricing.partner_discount ?? 1)
   qiniuForm.accessKey = ''
   qiniuForm.secretKey = ''
   qiniuForm.bucket = String(qiniu.bucket || '')
@@ -95,7 +91,6 @@ function applyConfig(raw: any) {
     pricingBaseUrl: gatewayForm.pricingBaseUrl,
     uploadBaseUrl: gatewayForm.uploadBaseUrl,
     usdRate: gatewayForm.usdRate,
-    partnerDiscount: gatewayForm.partnerDiscount,
     hasApiKey: Boolean(gateway.has_api_key),
     hasAccessToken: Boolean(gateway.has_access_token),
     userId: gatewayForm.userId,
@@ -149,7 +144,6 @@ function validateGateway() {
   errors.baseUrl = ''
   errors.pricingBaseUrl = ''
   errors.usdRate = ''
-  errors.partnerDiscount = ''
   errors.alertUsd = ''
   const baseUrl = gatewayForm.baseUrl.trim()
   if (!baseUrl)
@@ -161,14 +155,11 @@ function validateGateway() {
     errors.pricingBaseUrl = t('system.gatewayBaseUrlInvalid')
   if (!positiveNumber(gatewayForm.usdRate))
     errors.usdRate = t('system.gatewayRateInvalid')
-  const partnerDiscount = positiveNumber(gatewayForm.partnerDiscount)
-  if (!partnerDiscount || partnerDiscount > 1)
-    errors.partnerDiscount = t('system.gatewayDiscountInvalid')
   const alert = gatewayForm.alertUsd.trim()
   const alertNum = Number(alert)
   if (alert === '' || !Number.isFinite(alertNum) || alertNum < 0)
     errors.alertUsd = t('system.gatewayAlertInvalid')
-  return !errors.baseUrl && !errors.pricingBaseUrl && !errors.usdRate && !errors.partnerDiscount && !errors.alertUsd
+  return !errors.baseUrl && !errors.pricingBaseUrl && !errors.usdRate && !errors.alertUsd
 }
 
 async function persist(payload: Record<string, unknown>, section: 'gateway' | 'qiniu', successMsg: string) {
@@ -201,7 +192,6 @@ async function submitGateway() {
   const baseUrl = gatewayForm.baseUrl.trim().replace(/\/$/, '')
   const uploadBaseUrl = gatewayForm.uploadBaseUrl.trim().replace(/\/$/, '')
   const usdRate = positiveNumber(gatewayForm.usdRate)
-  const partnerDiscount = positiveNumber(gatewayForm.partnerDiscount)
   if (gatewayForm.enabled !== gatewaySnapshot.enabled)
     payload.enabled = gatewayForm.enabled
   if (baseUrl !== gatewaySnapshot.baseUrl)
@@ -213,8 +203,6 @@ async function submitGateway() {
     payload.upload_base_url = uploadBaseUrl
   if (usdRate !== Number(gatewaySnapshot.usdRate))
     payload.usd_rate = usdRate
-  if (partnerDiscount !== Number(gatewaySnapshot.partnerDiscount))
-    payload.partner_discount = partnerDiscount
   if (gatewayForm.apiKey.trim())
     payload.api_key = gatewayForm.apiKey.trim()
   if (gatewayForm.accessToken.trim())
@@ -330,9 +318,6 @@ async function submitQiniu() {
         </div>
         <UFormField :label="t('system.gatewayUsdRate')" :help="t('system.gatewayUsdRateHelp')" :error="errors.usdRate || undefined">
           <UInput v-model="gatewayForm.usdRate" type="number" min="0" step="0.01" class="w-full" placeholder="7.3" />
-        </UFormField>
-        <UFormField :label="t('system.gatewayPartnerDiscount')" :help="t('system.gatewayPartnerDiscountHelp')" :error="errors.partnerDiscount || undefined">
-          <UInput v-model="gatewayForm.partnerDiscount" type="number" min="0" max="1" step="0.01" class="w-full" placeholder="1" />
         </UFormField>
         <UFormField :label="t('system.gatewayAlertUsd')" :help="t('system.gatewayAlertUsdHelp')" :error="errors.alertUsd || undefined">
           <UInput v-model="gatewayForm.alertUsd" type="number" min="0" step="0.01" class="w-full" placeholder="20" />
