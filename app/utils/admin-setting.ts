@@ -232,7 +232,6 @@ export function loginSettingEntries(login: LoginSettings) {
   return [
     { key: 'PasswordLoginEnabled', value: login.PasswordLoginEnabled },
     { key: 'PasswordRegisterEnabled', value: login.PasswordRegisterEnabled },
-    { key: 'EmailVerificationEnabled', value: login.EmailVerificationEnabled },
     { key: 'RegisterEnabled', value: login.RegisterEnabled },
     { key: 'TurnstileCheckEnabled', value: login.TurnstileCheckEnabled },
     { key: 'GitHubOAuthEnabled', value: login.GitHubOAuthEnabled },

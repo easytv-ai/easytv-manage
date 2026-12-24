@@ -225,7 +225,6 @@ const loginToggles = computed(() => [
   { key: 'GitHubOAuthEnabled' as const, labelKey: 'system.githubLogin' },
   { key: 'PasswordRegisterEnabled' as const, labelKey: 'system.passwordRegister' },
   { key: 'discord.enabled' as const, labelKey: 'system.discordLogin' },
-  { key: 'EmailVerificationEnabled' as const, labelKey: 'system.emailVerify' },
   { key: 'LinuxDOOAuthEnabled' as const, labelKey: 'system.linuxdoLogin' },
   { key: 'RegisterEnabled' as const, labelKey: 'system.registerEnabled' },
   { key: 'WechatOAuthEnabled' as const, labelKey: 'system.wechatLogin' },
@@ -1165,6 +1164,7 @@ function toggleLogin(key: keyof LoginSettings) {
         {{ saveLoading.sms ? t('common.saving') : t('system.smsSave') }}
       </UButton>
     </SettingsSectionCard>
+    <SystemEmailPanel />
     </div>
     </template>
 
