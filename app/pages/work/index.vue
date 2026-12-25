@@ -2,6 +2,7 @@
 import { adminCategoryApi, adminWorkApi, formatUnix, isOk, parsePaged } from '~/api/creative'
 import { uploadAssetFile } from '~/api/asset'
 import type { AdminWork } from '~/types/easytv-admin'
+import { workStatusLabel } from '~/utils/work-status'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 import { SELECT_ITEM_ALL } from '~/utils/consoleSelectItems'
 
@@ -51,6 +52,7 @@ const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('common.onShelf'), value: '1' },
   { label: t('common.offShelf'), value: '2' },
+  { label: t('common.pendingReview'), value: '3' },
 ])
 const categories = ref<string[]>([])
 const formCategoryItems = computed(() => {
@@ -74,7 +76,7 @@ function toRow(item: any): AdminWork {
     authorName: item.author?.nickname || `#${item.user_id}`,
     playCount: Number(item.view_count) || 0,
     likeCount: Number(item.like_count) || 0,
-    status: item.status === 1 ? 1 : 2,
+    status: item.status,
     createdAt: formatUnix(item.created_at),
   }
 }
@@ -235,7 +237,7 @@ const confirmTitle = computed(() => {
     return t('work.confirmBatchOff')
   if (confirmAction.value === 'delete')
     return t('work.confirmDelete')
-  return t('work.confirmStatus', { action: confirmItem.value?.status === 1 ? t('common.takeDown') : t('common.putOn') })
+  return t('work.confirmStatus', { action: confirmItem.value?.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview') })
 })
 const confirmTone = computed(() => {
   if (confirmAction.value === 'delete' || confirmAction.value === 'batch-delete')
@@ -293,7 +295,7 @@ async function confirm() {
       notify(raw?.message ?? t('common.opFail'), 'error')
       return
     }
-    notify(confirmAction.value === 'delete' ? t('work.deleted') : (item.status === 1 ? t('work.offShelf') : t('work.onShelf')))
+    notify(confirmAction.value === 'delete' ? t('work.deleted') : (item.status === 1 ? t('work.offShelf') : t('communityAudit.submitted')))
     confirmOpen.value = false
     await fetchList(`c-${Date.now()}`)
   }
@@ -398,7 +400,7 @@ async function confirm() {
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ work.likeCount.toLocaleString() }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge :color="work.status === 1 ? 'success' : 'neutral'" variant="subtle">
-                    {{ work.status === 1 ? t('common.onShelf') : t('common.offShelf') }}
+                    {{ t(workStatusLabel(work.status)) }}
                   </UBadge>
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3 text-zinc-500">{{ work.createdAt }}</td>
@@ -406,13 +408,14 @@ async function confirm() {
                   <div class="flex w-max flex-nowrap gap-1">
                     <UButton type="button" size="sm" variant="soft" @click="openEdit(work)">{{ t('common.edit') }}</UButton>
                     <UButton
+                      v-if="work.status === 1 || work.status === 2 || work.status === -1"
                       type="button"
                       size="sm"
                       variant="soft"
                       :color="work.status === 1 ? 'warning' : 'success'"
                       @click="requestConfirm(work, 'status')"
                     >
-                      {{ work.status === 1 ? t('common.takeDown') : t('common.putOn') }}
+                      {{ work.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview') }}
                     </UButton>
                     <UButton type="button" size="sm" variant="soft" color="error" @click="requestConfirm(work, 'delete')">
                       {{ t('common.delete') }}
@@ -485,7 +488,7 @@ async function confirm() {
       <template v-if="confirmAction === 'batch-delete'">{{ t('work.confirmBatchDeleteBody', { n: batchIds.length }) }}</template>
       <template v-else-if="confirmAction === 'batch-status'">{{ t('work.confirmBatchOffBody', { n: batchIds.length }) }}</template>
       <template v-else-if="confirmAction === 'delete'">{{ t('work.confirmDeleteBody', { name: confirmItem?.title }) }}</template>
-      <template v-else>{{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.takeDown') : t('common.putOn'), name: confirmItem?.title }) }}</template>
+      <template v-else>{{ t('common.confirmNamed', { action: confirmItem?.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview'), name: confirmItem?.title }) }}</template>
     </ManageConfirmModal>
   </div>
 </template>

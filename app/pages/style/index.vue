@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConsoleTabs, useTabListFetch } from '~/composables/useConsoleTabs'
 import { adminStyleApi, isOk, parsePaged, type AdminStylePayload } from '~/api/creative'
 import { adminModelPriceApi } from '~/api/billing'
 import { uploadAssetFile } from '~/api/asset'
@@ -9,7 +10,7 @@ useHead({ title: () => t('style.pageTitle') })
 definePageMeta({ layout: 'console' })
 
 const { notify } = useNotifyToast()
-const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
+const { tab, selectTab } = useConsoleTabs(['__all__', 'official', 'user', 'pending'])
 
 type StyleKind = 'image' | 'video'
 
@@ -40,15 +41,17 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(CONSOLE_DEFAULT_PAGE_SIZE)
 
-const draft = reactive({ keyword: '', category: SELECT_ITEM_ALL, status: '__all__', source: '__all__' })
+const draft = reactive({ keyword: '', category: SELECT_ITEM_ALL, status: '__all__' })
 const applied = ref({ ...draft })
 
 const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('style.statusAvailable'), value: '1' },
   { label: t('common.offShelf'), value: '2' },
-  { label: t('common.pendingReview'), value: '3' },
-  { label: t('common.featured'), value: '4' },
+  ...(tab.value === 'official' ? [] : [
+    { label: t('common.pendingReview'), value: '3' },
+    { label: t('common.featured'), value: '4' },
+  ]),
 ])
 
 const STYLE_CATEGORY_DEFS = [
@@ -76,6 +79,7 @@ const sourceItems = computed(() => [
   { label: t('common.allSources'), value: '__all__' },
   { label: t('common.official'), value: 'official' },
   { label: t('common.userSubmit'), value: 'user' },
+  { label: t('common.pendingReview'), value: 'pending' },
 ])
 
 const STATUS_COLOR: Record<StyleStatus, 'success' | 'neutral' | 'warning' | 'primary'> = { 1: 'success', 2: 'neutral', 3: 'warning', 4: 'primary' }
@@ -126,48 +130,48 @@ function toRow(item: any): StyleRow {
   }
 }
 
-const fetchList = useClientListFetch(async () => {
-  beginListLoad()
-  try {
-    const raw = await adminStyleApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      keyword: applied.value.keyword || undefined,
-      category: applied.value.category === SELECT_ITEM_ALL ? undefined : applied.value.category,
-      status: applied.value.status === '__all__' ? undefined : applied.value.status,
-      source: applied.value.source === '__all__' ? undefined : (applied.value.source as 'official' | 'user'),
-    })
-    const parsed = parsePaged(raw)
-    if (!parsed) {
-      rows.value = []
-      total.value = 0
-      notify(raw?.message ?? t('style.loadFail'), 'error')
-      return
-    }
-    const maxPage = Math.max(1, Math.ceil(parsed.total / pageSize.value) || 1)
-    if (page.value > maxPage) {
-      page.value = maxPage
-      return
-    }
-    rows.value = parsed.items.map(toRow)
-    total.value = parsed.total
-    markListReady()
+const { loading, listReady, markListReady, fetchList } = useTabListFetch(tab, async (current) => {
+  const raw = await adminStyleApi.list({
+    page: page.value,
+    page_size: pageSize.value,
+    keyword: applied.value.keyword || undefined,
+    category: applied.value.category === SELECT_ITEM_ALL ? undefined : applied.value.category,
+    status: tab.value === 'pending' ? 3 : applied.value.status === '__all__' ? undefined : applied.value.status,
+    source: tab.value === 'pending' ? 'user' : tab.value === '__all__' ? undefined : tab.value,
+  })
+  if (!current())
+    return
+  const parsed = parsePaged(raw)
+  if (!parsed) {
+    rows.value = []
+    total.value = 0
+    notify(raw?.message ?? t('style.loadFail'), 'error')
+    return
   }
-  finally {
-    loading.value = false
+  const maxPage = Math.max(1, Math.ceil(parsed.total / pageSize.value) || 1)
+  if (page.value > maxPage) {
+    page.value = maxPage
+    return
   }
+  rows.value = parsed.items.map(toRow)
+  total.value = parsed.total
+  markListReady()
 })
 
 function search() {
   applied.value = { ...draft }
-  page.value = 1
-  void fetchList(`s-${Date.now()}`)
+  if (page.value === 1)
+    void fetchList()
+  else
+    page.value = 1
 }
 
 function reset() {
-  Object.assign(draft, { keyword: '', category: SELECT_ITEM_ALL, status: '__all__', source: '__all__' })
+  Object.assign(draft, { keyword: '', category: SELECT_ITEM_ALL, status: '__all__' })
   search()
 }
+
+watch(tab, reset)
 
 onMounted(() => {
   void fetchList()
@@ -205,9 +209,11 @@ function toggleModel(id: string) {
 }
 
 watch([page, pageSize], ([, size], [, prevSize]) => {
-  if (size !== prevSize)
+  if (size !== prevSize && page.value !== 1) {
     page.value = 1
-  void fetchList(`${page.value}-${pageSize.value}`)
+    return
+  }
+  void fetchList()
 })
 
 // ===== 风格表单 =====
@@ -415,6 +421,8 @@ async function setStatus(item: StyleRow, next: StyleStatus, okText = '') {
     return
   }
   item.status = next
+  if (applied.value.status !== '__all__')
+    void fetchList()
   if (okText)
     notify(okText, 'success')
 }
@@ -457,6 +465,8 @@ async function doReview() {
     item.status = reviewApprove.value ? 4 : 1
     notify(reviewApprove.value ? t('style.reviewedIn') : t('style.rejected'), 'success')
     reviewOpen.value = false
+    if (tab.value === 'pending' || applied.value.status !== '__all__')
+      void fetchList()
   }
   finally {
     reviewing.value = false
@@ -496,10 +506,20 @@ async function doDelete() {
 <template>
   <div class="console-container">
     <ManagePageHeader :page-title="t('style.title')" :page-description="t('style.description')">
-      <template #actions>
+      <template v-if="tab === '__all__' || tab === 'official'" #actions>
         <UButton type="button" icon="i-lucide-plus" @click="openCreate">{{ t('style.create') }}</UButton>
       </template>
     </ManagePageHeader>
+
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="tab"
+        :items="sourceItems"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="selectTab"
+      />
+    </div>
 
     <ManageFilterBar @search="search" @reset="reset">
         <ManageFilterField :label="t('common.keyword')">
@@ -508,10 +528,7 @@ async function doDelete() {
         <ManageFilterField :label="t('common.category')">
           <ManageSelect v-model="draft.category" :items="categoryFilterItems" value-key="value" class="w-full" />
         </ManageFilterField>
-        <ManageFilterField :label="t('common.source')">
-          <ManageSelect v-model="draft.source" :items="sourceItems" value-key="value" class="w-full" />
-        </ManageFilterField>
-        <ManageFilterField :label="t('common.status')">
+        <ManageFilterField v-if="tab !== 'pending'" :label="t('common.status')">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConsoleTabs } from '~/composables/useConsoleTabs'
 import settingApi from '~/api/setting'
 import { adminNotificationApi, NOTIFICATION_SETTING_KEY } from '~/api/notification'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
@@ -9,6 +10,11 @@ definePageMeta({ layout: 'console' })
 
 const { isSuperAdmin } = useAdminAccess()
 const route = useRoute()
+const { tab, selectTab } = useConsoleTabs(['history', 'settings'])
+const tabs = computed(() => [
+  { label: t('notification.history'), value: 'history' },
+  { label: t('notification.typeSwitch'), value: 'settings' },
+])
 const { notify } = useNotifyToast()
 
 type NoticeType = 'work' | 'comment' | 'like' | 'task' | 'system'
@@ -152,6 +158,8 @@ async function saveTypes() {
 }
 
 const fetchList = useClientListFetch(async () => {
+  if (tab.value !== 'history')
+    return
   beginListLoad()
   try {
     const raw = await adminNotificationApi.list({
@@ -185,7 +193,12 @@ onMounted(() => {
     applied.value = { ...draft }
   }
   void loadTypes()
-  void fetchList()
+  if (tab.value === 'history')
+    void fetchList()
+})
+watch(tab, (value) => {
+  if (value === 'history')
+    void fetchList('history')
 })
 watch([page, pageSize], ([, size], [, prevSize]) => {
   if (size !== prevSize)
@@ -307,12 +320,22 @@ async function confirm() {
 <template>
   <div class="console-container">
     <ManagePageHeader :page-title="t('notification.title')" :page-description="t('notification.description')">
-      <template #actions>
+      <template v-if="tab === 'history'" #actions>
         <UButton type="button" icon="i-lucide-send" @click="openSend">{{ t('notification.send') }}</UButton>
       </template>
     </ManagePageHeader>
 
-    <UCard variant="outline" class="mb-4 dark:bg-zinc-950">
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="tab"
+        :items="tabs"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="selectTab"
+      />
+    </div>
+
+    <UCard v-if="tab === 'settings'" variant="outline" class="mb-4 dark:bg-zinc-950">
       <div class="mb-3 flex items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold">{{ t('notification.typeSwitch') }}</h2>
@@ -340,7 +363,7 @@ async function confirm() {
       </ul>
     </UCard>
 
-    <ManageFilterBar @search="search" @reset="reset">
+    <ManageFilterBar v-if="tab === 'history'" @search="search" @reset="reset">
         <ManageFilterField :label="t('common.keyword')" :value="applied.keyword">
           <UInput icon="i-lucide-search" v-model="draft.keyword" :placeholder="t('notification.keywordPh')" class="w-full" @keyup.enter="search" />
         </ManageFilterField>
@@ -355,7 +378,7 @@ async function confirm() {
         </ManageFilterField>
     </ManageFilterBar>
 
-    <div class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+    <div v-if="tab === 'history'" class="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
       <div v-if="loading && !listReady" class="flex min-h-72 flex-col items-center justify-center gap-3 text-zinc-500">
         <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" />
         <span class="text-sm">{{ t('common.loading') }}</span>

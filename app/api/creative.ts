@@ -126,25 +126,26 @@ export type AdminWorkPayload = {
   cover_url?: string
   /** 1 精选 / 0 取消精选 */
   featured?: 0 | 1
+  recommend_blocked?: boolean
   sort_order?: number
 }
 
 export const adminWorkApi = {
   /** featured=1 只取精选（按 sort_order 升序）；review_status 0 待审核 / 1 通过 / 2 驳回 */
-  list(query: AdminPageQuery & { category?: string, featured?: 0 | 1, review_status?: number, lang?: string } = {}) {
+  list(query: AdminPageQuery & { category?: string, featured?: 0 | 1, recommend_blocked?: 0 | 1, review_status?: number | 'all', lang?: string } = {}) {
     return http.get('/admin/work', query)
   },
   /** 编辑标题 / 分类 / 封面 / 精选 / 排序 */
   update(id: number, data: AdminWorkPayload) {
     return http.put(`/admin/work/${id}`, data)
   },
-  /** 1 已发布 / 2 已下架 / -1 驳回 */
+  /** 1 重新送审 / 2 下架 / -1 驳回 */
   setStatus(id: number, status: number, remark = '') {
     return http.put(`/admin/work/${id}/status`, { status, remark })
   },
   /** 发布审核：1 通过 / 2 驳回 */
-  review(id: number, status: 1 | 2, remark = '') {
-    return http.put(`/admin/work/${id}/review`, { status, remark })
+  review(id: number, status: 1 | 2, reviewToken: string, remark = '') {
+    return http.put(`/admin/work/${id}/review`, { status, review_token: reviewToken, remark })
   },
   remove(id: number) {
     return http.delete(`/admin/work/${id}`)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConsoleTabs, useTabListFetch } from '~/composables/useConsoleTabs'
 import { adminCategoryApi, isOk, parsePaged } from '~/api/creative'
 import type { AdminCategory, CategoryScope } from '~/types/easytv-admin'
 
@@ -8,9 +9,9 @@ definePageMeta({ layout: 'console' })
 
 const { notify } = useNotifyToast()
 
-const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
+const { tab, selectTab } = useConsoleTabs(['__all__', 'work', 'skill'])
 const rows = ref<AdminCategory[]>([])
-const draft = reactive({ name: '', scope: '__all__', status: '__all__' })
+const draft = reactive({ name: '', status: '__all__' })
 const applied = ref({ ...draft })
 const formOpen = ref(false)
 const editing = ref<AdminCategory | null>(null)
@@ -37,7 +38,7 @@ const formScopeItems = computed(() => [
   { label: t('common.skillScope'), value: 'skill' },
 ])
 const filtered = computed(() => rows.value)
-const showScopeGroups = computed(() => applied.value.scope === '__all__')
+const showScopeGroups = computed(() => tab.value === '__all__')
 const groupedRows = computed(() => {
   const groups: { scope: CategoryScope, items: AdminCategory[] }[] = []
   for (const item of filtered.value) {
@@ -64,41 +65,38 @@ function toRow(item: any): AdminCategory {
   }
 }
 
-const fetchList = useClientListFetch(async () => {
-  beginListLoad()
-  try {
-    const raw = await adminCategoryApi.list({
-      scope: applied.value.scope === '__all__' ? undefined : applied.value.scope,
-      keyword: applied.value.name || undefined,
-      status: applied.value.status === '__all__' ? undefined : applied.value.status,
-    })
-    const parsed = parsePaged(raw)
-    if (!parsed) {
-      rows.value = []
-      notify(raw?.message ?? t('category.loadFail'), 'error')
-      return
-    }
-    rows.value = parsed.items.map(toRow)
-    markListReady()
+const { loading, listReady, markListReady, fetchList } = useTabListFetch(tab, async (current) => {
+  const raw = await adminCategoryApi.list({
+    scope: tab.value === '__all__' ? undefined : tab.value,
+    keyword: applied.value.name || undefined,
+    status: applied.value.status === '__all__' ? undefined : applied.value.status,
+  })
+  if (!current())
+    return
+  const parsed = parsePaged(raw)
+  if (!parsed) {
+    rows.value = []
+    notify(raw?.message ?? t('category.loadFail'), 'error')
+    return
   }
-  finally {
-    loading.value = false
-  }
+  rows.value = parsed.items.map(toRow)
+  markListReady()
 })
 
 onMounted(() => void fetchList())
+watch(tab, reset)
 
 function search() {
-  applied.value = { name: draft.name.trim(), scope: draft.scope, status: draft.status }
-  void fetchList(`s-${Date.now()}`)
+  applied.value = { name: draft.name.trim(), status: draft.status }
+  void fetchList()
 }
 function reset() {
-  Object.assign(draft, { name: '', scope: '__all__', status: '__all__' })
+  Object.assign(draft, { name: '', status: '__all__' })
   search()
 }
 function openCreate() {
   editing.value = null
-  const scope: CategoryScope = draft.scope === 'skill' ? 'skill' : 'work'
+  const scope: CategoryScope = tab.value === 'skill' ? 'skill' : 'work'
   Object.assign(form, { name: '', scope, sortOrder: rows.value.filter(item => item.scope === scope).length + 1 })
   errors.name = ''
   formOpen.value = true
@@ -138,7 +136,7 @@ async function submit() {
     }
     notify(editing.value ? t('category.updated') : t('category.created'))
     formOpen.value = false
-    await fetchList(`f-${Date.now()}`)
+    await fetchList()
   }
   finally {
     saving.value = false
@@ -164,7 +162,7 @@ async function confirm() {
     }
     notify(confirmAction.value === 'delete' ? t('category.deleted') : (item.status === 1 ? t('category.disabled') : t('category.enabled')))
     confirmOpen.value = false
-    await fetchList(`c-${Date.now()}`)
+    await fetchList()
   }
   finally {
     confirming.value = false
@@ -180,12 +178,19 @@ async function confirm() {
       </template>
     </ManagePageHeader>
 
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="tab"
+        :items="scopeItems"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="selectTab"
+      />
+    </div>
+
     <ManageFilterBar @search="search" @reset="reset">
         <ManageFilterField :label="t('common.name')">
           <UInput icon="i-lucide-search" v-model="draft.name" :placeholder="t('category.nameRequired')" class="w-full" @keyup.enter="search" />
-        </ManageFilterField>
-        <ManageFilterField :label="t('category.scope')">
-          <ManageSelect v-model="draft.scope" :items="scopeItems" value-key="value" class="w-full" />
         </ManageFilterField>
         <ManageFilterField :label="t('common.status')">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
@@ -204,7 +209,7 @@ async function confirm() {
             <tr>
               <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.sort') }}</th>
               <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('common.name') }}</th>
-              <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('category.scope') }}</th>
+              <th v-if="showScopeGroups" class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('category.scope') }}</th>
               <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.status') }}</th>
               <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
             </tr>
@@ -224,7 +229,7 @@ async function confirm() {
               <td class="max-w-0 w-full px-4 py-3 text-left font-medium">
                 <div class="truncate" :title="item.name">{{ item.name }}</div>
               </td>
-              <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.scope === 'work' ? t('common.workScope') : t('common.skillScope') }}</td>
+              <td v-if="showScopeGroups" class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.scope === 'work' ? t('common.workScope') : t('common.skillScope') }}</td>
               <td class="w-[1%] whitespace-nowrap px-4 py-3">
                 <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.enabled') : t('common.disabled') }}</UBadge>
               </td>

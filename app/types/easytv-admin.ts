@@ -22,7 +22,7 @@ export interface AdminUser {
   inviteBlocked: boolean
 }
 
-export type WorkStatus = 1 | 2
+export type WorkStatus = -1 | 0 | 1 | 2 | 3
 export type AuditStatus = 0 | 1 | 2
 /** work 作品发布审核 / report 举报（作品或评论） / comment 评论 */
 export type AuditType = 'work' | 'report' | 'comment'
@@ -49,6 +49,9 @@ export interface AdminAudit {
   /** 作品：分类；举报：举报原因 */
   reason: string
   status: AuditStatus
+  videoUrl?: string
+  coverUrl?: string
+  reviewToken?: string
   createdAt: string
   /** 关联作品 ID（跳转播放页用） */
   workId: number
@@ -164,13 +167,14 @@ export type CategoryScope = 'work' | 'skill'
 export type AssetType = 'video' | 'image' | 'audio'
 
 export interface AdminShowcase {
+  recommendation?: { score: number, impressions: number, new: boolean, blocked: boolean, home_rank?: number }
   id: number
   title: string
   authorName: string
   category: string
   cover: string
   likes: number
-  status: PublishStatus
+  status: WorkStatus
   sortOrder: number
   createdAt: string
 }

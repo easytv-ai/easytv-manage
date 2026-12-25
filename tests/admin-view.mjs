@@ -6,11 +6,14 @@ import * as Vue from 'vue'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
 
 // 用当前安装的 Vue 和 TypeScript 直接加载 SFC，无需生成 .nuxt 或读取环境配置。
-function loadView(name, user, http) {
+function loadView(name, user, http, route) {
   const imports = {
     computed: Vue.computed, watch: Vue.watch, reactive: Vue.reactive, ref: Vue.ref, shallowRef: Vue.shallowRef,
     onMounted: Vue.onMounted, onBeforeUnmount: Vue.onBeforeUnmount,
     useAuth: () => ({ user }),
+    useRoute: () => route,
+    useRouter: () => ({ replace: ({ query }) => { route.query = query } }),
+    useLocalePath: () => path => path,
     useRuntimeConfig: () => ({ public: { apiBaseUrl: 'https://api.example.test', studioUrl: 'https://studio.example.test' } }),
     useI18n: () => ({ t: key => key, te: () => true }),
     useNotifyToast: () => ({ notify() {} }),
@@ -76,7 +79,7 @@ const tree = el => [el, ...el.children.flatMap(tree)]
 const content = el => tree(el).map(n => n.text).join('').trim()
 export const flush = () => setImmediate()
 
-export async function mount(t, name, respond, role = 10, props = {}) {
+export async function mount(t, name, respond, role = 10, props = {}, query = {}) {
   const requests = []
   const user = Vue.ref({ role })
   const http = Object.fromEntries(['get', 'put', 'post'].map(method => [method, async (path, data) => {
@@ -84,7 +87,8 @@ export async function mount(t, name, respond, role = 10, props = {}) {
     requests.push(req)
     return respond(req)
   }]))
-  const { view, modal } = loadView(name, user, http)
+  const route = Vue.reactive({ query })
+  const { view, modal } = loadView(name, user, http, route)
   const root = node('root')
   let state
   const app = renderer.createApp({
@@ -98,7 +102,7 @@ export async function mount(t, name, respond, role = 10, props = {}) {
   app.component('ManageConfirmModal', modal)
   for (const tag of ['ManagePageHeader', 'ManageFilterBar', 'ManageFilterField', 'ManageSelect', 'ConsoleTablePagination',
     'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber', 'SettingsSectionCard',
-    'UButton', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
+    'UCard', 'UTextarea', 'UFileUpload', 'UButton', 'UTabs', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
     app.component(tag, {
       inheritAttrs: false,
       setup: (_, { attrs, slots }) => () => Vue.h(tag, { ...attrs },
@@ -117,7 +121,7 @@ export async function mount(t, name, respond, role = 10, props = {}) {
     await flush()
   }
   return {
-    user, nodes, button, click, requests, writes: () => requests.filter(r => r.method !== 'get'),
+    user, route, nodes, button, click, requests, writes: () => requests.filter(r => r.method !== 'get'),
     text: () => content(root), state,
   }
 }

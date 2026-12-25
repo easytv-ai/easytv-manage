@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { adminModelPriceApi, type ModelHealth, type ModelPricePayload } from '~/api/billing'
+import { adminModelPriceApi, type GatewaySyncIntervals, type ModelHealth, type ModelPricePayload } from '~/api/billing'
 import { adminGatewayApi } from '~/api/gateway'
 import mediaApi, { type AdminMediaAction } from '~/api/media'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
@@ -13,7 +13,14 @@ definePageMeta({ layout: 'console' })
 
 const { notify } = useNotifyToast()
 
-// 从网关参数表同步 durations / resolutions / abilities（API.md 28.3）：缺省只填空字段，运营手填的不动
+// 加载时保留文字占位，让转圈图标居中覆盖，避免操作列变宽。
+const rowActionUi = {
+  base: 'relative justify-center group/action',
+  leadingIcon: 'absolute',
+  label: 'group-aria-busy/action:opacity-0',
+}
+
+// 网关已声明的时长和分辨率覆盖旧值，能力标签只增不减。
 const syncingId = ref(0)
 const syncingAll = ref(false)
 
@@ -76,6 +83,7 @@ type PriceRow = {
   unit: 'second' | 'image' | 'call'
   pointsPerUnit: number
   autoPrice: boolean | null
+  autoParams: boolean
   memberPointsPerUnit: number
   status: 1 | 2
   /** 是否出现在网关拉取清单里 */
@@ -154,6 +162,7 @@ const form = reactive({
   unit: 'second' as PriceRow['unit'],
   pointsPerUnit: '',
   autoPrice: false,
+  autoParams: false,
   memberPointsPerUnit: '',
   promoPointsPerUnit: '',
   promoLabel: '',
@@ -219,10 +228,62 @@ const confirmAction = ref<'status' | 'delete' | 'clearLabels'>('status')
 const confirmItem = ref<PriceRow | null>(null)
 const confirming = ref(false)
 const autoLabeling = ref(false)
-type AutoPriceSummary = { total: number, manual: number, free: number }
-const autoPriceSummary = ref<AutoPriceSummary | null>(null)
-const autoPriceOpen = ref(false)
-const autoPriceBusy = ref(false)
+type AutoSyncMode = 'price' | 'params'
+type AutoSyncSummary = { total: number, manual?: number, free?: number }
+const autoSyncMode = ref<AutoSyncMode>('price')
+const autoSyncSummary = ref<AutoSyncSummary | null>(null)
+const intervalOpen = ref(false)
+const intervalBusy = ref(false)
+const intervalForm = ref<GatewaySyncIntervals | null>(null)
+const intervalsValid = computed(() => {
+  const form = intervalForm.value
+  return !!form && [form.price_minutes, form.params_minutes].every(n => Number.isInteger(n) && n >= 1 && n <= 1440)
+})
+
+async function openIntervals() {
+  if (!isSuperAdmin.value || intervalBusy.value)
+    return
+  intervalBusy.value = true
+  try {
+    const raw = await adminModelPriceApi.syncIntervals() as { success?: boolean, message?: string, data?: GatewaySyncIntervals }
+    if (!isOk(raw) || !raw.data) {
+      notify(raw?.message || t('modelPrice.loadFail'), 'error')
+      return
+    }
+    intervalForm.value = { ...raw.data }
+    intervalOpen.value = true
+  }
+  catch {
+    notify(t('modelPrice.loadFail'), 'error')
+  }
+  finally {
+    intervalBusy.value = false
+  }
+}
+
+async function saveIntervals() {
+  if (!isSuperAdmin.value || intervalBusy.value || !intervalOpen.value || !intervalForm.value || !intervalsValid.value)
+    return
+  intervalBusy.value = true
+  try {
+    const raw = await adminModelPriceApi.updateSyncIntervals(intervalForm.value)
+    if (!isOk(raw)) {
+      notify(raw?.message || t('common.saveFail'), 'error')
+      return
+    }
+    intervalOpen.value = false
+    notify(t('modelPrice.intervalsSaved'), 'success')
+  }
+  catch {
+    notify(t('common.saveFail'), 'error')
+  }
+  finally {
+    intervalBusy.value = false
+  }
+}
+
+const autoSyncOpen = ref(false)
+const autoSyncBusy = ref(false)
 const importOpen = ref(false)
 // 导入时按网关新规则重算已有模型价格（覆盖手填单价），默认关
 const reprice = ref(false)
@@ -383,6 +444,7 @@ function toRow(item: any, availableSet: Set<string>): PriceRow {
     unit: item.unit || 'call',
     pointsPerUnit: Number(item.points_per_unit) || 0,
     autoPrice: item.auto_price ?? null,
+    autoParams: item.auto_params === true,
     memberPointsPerUnit: Number(item.member_points_per_unit) || 0,
     status: item.status === 2 ? 2 : 1,
     available: availableSet.has(item.model),
@@ -544,6 +606,7 @@ function openCreate(preset?: GatewayModel) {
     unit: preset?.unit || defaultUnit(type),
     pointsPerUnit: preset?.suggestPoints ? String(preset.suggestPoints) : '',
     autoPrice: false,
+    autoParams: false,
     memberPointsPerUnit: '',
     promoPointsPerUnit: '',
     promoLabel: '',
@@ -717,6 +780,7 @@ async function openEdit(row: PriceRow) {
     unit: item.unit,
     pointsPerUnit: String(item.pointsPerUnit),
     autoPrice: item.autoPrice === true,
+    autoParams: item.autoParams,
     memberPointsPerUnit: item.memberPointsPerUnit ? String(item.memberPointsPerUnit) : '',
     promoPointsPerUnit: item.promoPointsPerUnit ? String(item.promoPointsPerUnit) : '',
     promoLabel: item.promoLabel,
@@ -759,16 +823,21 @@ async function submit() {
       member_points_per_unit: Number(form.memberPointsPerUnit) || 0,
       promo_points_per_unit: Number(form.promoPointsPerUnit) || 0,
       promo_label: form.promoLabel.trim(),
-      durations: String(form.durations ?? '').trim(),
-      resolutions: String(form.resolutions ?? '').trim(),
       frame_match: form.frameMatch ? 1 : 0,
       image_input: form.imageInput === 'auto' ? '' : form.imageInput,
-      abilities: form.abilities.join(','),
       promo_starts_at: localInputToTs(form.promoStartsAt, editing.value?.promoStartsAt),
       promo_ends_at: localInputToTs(form.promoEndsAt, editing.value?.promoEndsAt),
     }
-    // 编辑期间可能刚好同步过价格，保存其他字段时不回写旧标准价。
+    // 编辑期间网关可能已同步。只提交改过的参数，避免保存其他字段时回写旧值。
     const current = editing.value
+    if (!current || form.autoParams !== current.autoParams)
+      payload.auto_params = form.autoParams
+    if (!current || form.durations.trim() !== current.durations)
+      payload.durations = form.durations.trim()
+    if (!current || form.resolutions.trim() !== current.resolutions)
+      payload.resolutions = form.resolutions.trim()
+    if (!current || form.abilities.join(',') !== splitAbilities(current.abilities).join(','))
+      payload.abilities = form.abilities.join(',')
     if (!current || (!form.autoPrice && Number(form.pointsPerUnit) !== current.pointsPerUnit))
       payload.points_per_unit = Number(form.pointsPerUnit)
     if (!current || form.autoPrice !== (current.autoPrice === true) || payload.points_per_unit !== undefined)
@@ -807,51 +876,53 @@ function requestConfirm(item: PriceRow, action: 'status' | 'delete') {
   confirmOpen.value = true
 }
 
-async function previewAutoPrices() {
-  if (autoPriceBusy.value)
+async function previewAutoSync(mode: AutoSyncMode) {
+  if (autoSyncBusy.value)
     return
-  autoPriceBusy.value = true
+  autoSyncMode.value = mode
+  autoSyncBusy.value = true
   try {
     // 后端统计全部定价行，列表可能只加载了前几页。
-    const raw = await adminModelPriceApi.autoPriceSummary() as { success?: boolean, message?: string, data?: AutoPriceSummary }
+    const raw = await (mode === 'params' ? adminModelPriceApi.autoParamsSummary() : adminModelPriceApi.autoPriceSummary()) as { success?: boolean, message?: string, data?: AutoSyncSummary }
     if (!isOk(raw) || !raw.data) {
       notify(raw?.message || t('common.opFail'), 'error')
       return
     }
     if (!raw.data.total) {
-      notify(t('modelPrice.autoPriceAllEnabled'), 'info')
+      notify(t(mode === 'params' ? 'modelPrice.autoParamsAllEnabled' : 'modelPrice.autoPriceAllEnabled'), 'info')
       return
     }
-    autoPriceSummary.value = raw.data
-    autoPriceOpen.value = true
+    autoSyncSummary.value = raw.data
+    autoSyncOpen.value = true
   }
   catch {
     notify(t('common.opFail'), 'error')
   }
   finally {
-    autoPriceBusy.value = false
+    autoSyncBusy.value = false
   }
 }
 
-async function enableAllAutoPrices() {
-  if (autoPriceBusy.value || !autoPriceOpen.value)
+async function enableAllAutoSync() {
+  if (autoSyncBusy.value || !autoSyncOpen.value)
     return
-  autoPriceBusy.value = true
+  autoSyncBusy.value = true
+  const params = autoSyncMode.value === 'params'
   try {
-    const raw = await adminModelPriceApi.enableAllAutoPrices() as { success?: boolean, message?: string, data?: { enabled: number } }
+    const raw = await (params ? adminModelPriceApi.enableAllAutoParams() : adminModelPriceApi.enableAllAutoPrices()) as { success?: boolean, message?: string, data?: { enabled: number } }
     if (!isOk(raw) || !raw.data) {
       notify(raw?.message || t('common.opFail'), 'error')
       return
     }
-    autoPriceOpen.value = false
-    notify(t('modelPrice.autoPriceEnabled', { count: raw.data.enabled }), 'success')
-    await fetchAll(`auto-price-${Date.now()}`)
+    autoSyncOpen.value = false
+    notify(t(params ? 'modelPrice.autoParamsEnabled' : 'modelPrice.autoPriceEnabled', { count: raw.data.enabled }), 'success')
+    await fetchAll(`auto-${autoSyncMode.value}-${Date.now()}`)
   }
   catch {
     notify(t('common.opFail'), 'error')
   }
   finally {
-    autoPriceBusy.value = false
+    autoSyncBusy.value = false
   }
 }
 
@@ -1005,11 +1076,32 @@ async function confirmImport() {
           type="button"
           variant="soft"
           icon="i-lucide-refresh-ccw"
-          :loading="autoPriceBusy && !autoPriceOpen"
-          :disabled="autoPriceBusy || confirming || importing || syncingAll"
-          @click="previewAutoPrices"
+          :loading="autoSyncBusy && !autoSyncOpen && autoSyncMode === 'price'"
+          :disabled="autoSyncBusy || confirming || importing || syncingAll"
+          @click="previewAutoSync('price')"
         >
           {{ t('modelPrice.enableAllAutoPrices') }}
+        </UButton>
+        <UButton
+          type="button"
+          variant="soft"
+          icon="i-lucide-clock-arrow-up"
+          :loading="autoSyncBusy && !autoSyncOpen && autoSyncMode === 'params'"
+          :disabled="autoSyncBusy || confirming || importing || syncingAll || !!syncingId"
+          :title="t('modelPrice.autoParamsHint')"
+          @click="previewAutoSync('params')"
+        >
+          {{ t('modelPrice.enableAllAutoParams') }}
+        </UButton>
+        <UButton
+          type="button"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-timer"
+          :loading="intervalBusy && !intervalOpen"
+          @click="openIntervals"
+        >
+          {{ t('modelPrice.syncIntervals') }}
         </UButton>
         <UButton
           type="button"
@@ -1245,14 +1337,37 @@ async function confirmImport() {
                 <UBadge v-else :color="item.available ? 'success' : 'neutral'" variant="subtle">
                   {{ item.available ? t('modelPrice.available') : t('modelPrice.unavailable') }}
                 </UBadge>
+                <div v-if="item.autoParams" class="mt-0.5 text-xs text-primary">{{ t('modelPrice.autoParams') }}</div>
               </td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3">
                 <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('modelPrice.statusOn') : t('modelPrice.statusOff') }}</UBadge>
               </td>
               <td v-if="isSuperAdmin" class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-3 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                 <div class="flex w-max flex-nowrap gap-1">
-                  <UButton type="button" size="sm" variant="soft" :loading="openingId === item.id" :disabled="openingId !== null" @click="openEdit(item)">{{ t('common.edit') }}</UButton>
-                  <UButton v-if="isSuperAdmin" type="button" size="sm" variant="soft" color="neutral" :loading="syncingId === item.id" :disabled="syncingId === item.id" :title="t('modelPrice.syncGatewayHelp')" @click="syncGatewayOne(item)">{{ t('modelPrice.syncGateway') }}</UButton>
+                  <UButton
+                    type="button"
+                    size="sm"
+                    variant="soft"
+                    :ui="rowActionUi"
+                    :label="t('common.edit')"
+                    :loading="openingId === item.id"
+                    :aria-busy="openingId === item.id"
+                    :disabled="openingId !== null"
+                    @click="openEdit(item)"
+                  />
+                  <UButton
+                    type="button"
+                    size="sm"
+                    variant="soft"
+                    color="neutral"
+                    :ui="rowActionUi"
+                    :label="t('modelPrice.syncGateway')"
+                    :loading="syncingId === item.id"
+                    :aria-busy="syncingId === item.id"
+                    :disabled="syncingId === item.id"
+                    :title="t('modelPrice.syncGatewayHelp')"
+                    @click="syncGatewayOne(item)"
+                  />
                   <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item, 'status')">
                     {{ item.status === 1 ? t('modelPrice.disable') : t('modelPrice.enable') }}
                   </UButton>
@@ -1267,18 +1382,48 @@ async function confirmImport() {
       </template>
     </div>
 
-    <ManageConfirmModal
-      v-model:open="autoPriceOpen"
-      :title="t('modelPrice.autoPriceConfirm')"
-      tone="warning"
-      :confirm-text="t('modelPrice.enableAllAutoPrices')"
-      :loading="autoPriceBusy"
-      @confirm="enableAllAutoPrices"
+    <UModal
+      v-model:open="intervalOpen"
+      portal="#model-price-dialog-root"
+      :title="t('modelPrice.syncIntervals')"
+      :dismissible="!intervalBusy"
+      :close="!intervalBusy"
+      :ui="{ overlay: 'z-[80]', content: 'z-[80] w-[min(96vw,30rem)]', footer: 'justify-end gap-2' }"
     >
-      <template v-if="autoPriceSummary">
-        <p>{{ t('modelPrice.autoPriceScope', autoPriceSummary) }}</p>
-        <p v-if="autoPriceSummary.free" class="font-medium text-amber-700 dark:text-amber-300">
-          {{ t('modelPrice.autoPriceFreeWarn', { count: autoPriceSummary.free }) }}
+      <template #body>
+        <div v-if="intervalForm" class="space-y-4">
+          <p class="text-sm text-muted">{{ t('modelPrice.intervalScope') }}</p>
+          <UFormField :label="t('modelPrice.priceMinutes')" required>
+            <UInput v-model.number="intervalForm.price_minutes" type="number" :min="1" :max="1440" :step="1" class="w-full" :disabled="intervalBusy" />
+          </UFormField>
+          <UFormField :label="t('modelPrice.paramsMinutes')" required>
+            <UInput v-model.number="intervalForm.params_minutes" type="number" :min="1" :max="1440" :step="1" class="w-full" :disabled="intervalBusy" />
+          </UFormField>
+          <p class="text-sm" :class="intervalsValid ? 'text-muted' : 'text-error'">{{ t('modelPrice.intervalRange') }}</p>
+        </div>
+      </template>
+      <template #footer>
+        <UButton color="neutral" variant="outline" :disabled="intervalBusy" @click="intervalOpen = false">{{ t('common.cancel') }}</UButton>
+        <UButton :loading="intervalBusy" :disabled="!intervalsValid" @click="saveIntervals">{{ t('common.save') }}</UButton>
+      </template>
+    </UModal>
+
+    <ManageConfirmModal
+      v-model:open="autoSyncOpen"
+      :title="t(autoSyncMode === 'params' ? 'modelPrice.autoParamsConfirm' : 'modelPrice.autoPriceConfirm')"
+      tone="warning"
+      :confirm-text="t(autoSyncMode === 'params' ? 'modelPrice.enableAllAutoParams' : 'modelPrice.enableAllAutoPrices')"
+      :loading="autoSyncBusy"
+      @confirm="enableAllAutoSync"
+    >
+      <template v-if="autoSyncSummary && autoSyncMode === 'params'">
+        <p>{{ t('modelPrice.autoParamsScope', { total: autoSyncSummary.total }) }}</p>
+        <p>{{ t('modelPrice.autoParamsHint') }}</p>
+      </template>
+      <template v-else-if="autoSyncSummary">
+        <p>{{ t('modelPrice.autoPriceScope', autoSyncSummary) }}</p>
+        <p v-if="autoSyncSummary.free" class="font-medium text-amber-700 dark:text-amber-300">
+          {{ t('modelPrice.autoPriceFreeWarn', { count: autoSyncSummary.free }) }}
         </p>
         <p>{{ t('modelPrice.autoPriceEffect') }}</p>
       </template>
@@ -1470,6 +1615,11 @@ async function confirmImport() {
             v-model="form.autoPrice"
             :label="t('modelPrice.autoPrice')"
             :description="t('modelPrice.autoPriceHint')"
+          />
+          <USwitch
+            v-model="form.autoParams"
+            :label="t('modelPrice.autoParams')"
+            :description="t('modelPrice.autoParamsHint')"
           />
           <UFormField :label="t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
             <UInput v-model="form.memberPointsPerUnit" type="number" min="0" step="1" class="w-full" />

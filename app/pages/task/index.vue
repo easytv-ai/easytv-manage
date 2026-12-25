@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConsoleTabs, useTabListFetch } from '~/composables/useConsoleTabs'
 import { adminTaskApi, formatUnix, parsePaged } from '~/api/creative'
 
 const { t } = useI18n()
@@ -9,13 +10,17 @@ const localePath = useLocalePath()
 const route = useRoute()
 const { notify } = useNotifyToast()
 
-const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
+const { tab, selectTab } = useConsoleTabs(['all', 'review'])
+const tabs = computed(() => [
+  { label: t('task.allTasks'), value: 'all' },
+  { label: t('task.review'), value: 'review' },
+])
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<any[]>([])
 const review = ref<{ billed: number, pending: number, usd: number, over_quote?: number } | null>(null)
-const DRAFT_DEFAULT = { review: false, userId: '', type: '__all__', status: '__all__' }
+const DRAFT_DEFAULT = { userId: '', type: '__all__', status: '__all__' }
 const draft = reactive({ ...DRAFT_DEFAULT })
 const applied = ref({ ...draft })
 const detailOpen = ref(false)
@@ -109,32 +114,28 @@ function toRow(item: any) {
   }
 }
 
-const fetchList = useClientListFetch(async () => {
-  beginListLoad()
-  try {
-    const raw = await adminTaskApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      user_id: applied.value.userId ? Number(applied.value.userId) : undefined,
-      type: applied.value.type === '__all__' ? undefined : applied.value.type,
-      delivery_review: applied.value.review ? 1 : undefined,
-      status: applied.value.review || applied.value.status === '__all__' ? undefined : applied.value.status,
-    })
-    review.value = raw?.data?.review ?? null
-    const parsed = parsePaged(raw)
-    if (!parsed) {
-      rows.value = []
-      total.value = 0
-      notify(raw?.message ?? t('task.loadFail'), 'error')
-      return
-    }
-    rows.value = parsed.items.map(toRow)
-    total.value = parsed.total
-    markListReady()
+const { loading, listReady, markListReady, fetchList } = useTabListFetch(tab, async (current) => {
+  const raw = await adminTaskApi.list({
+    page: page.value,
+    page_size: pageSize.value,
+    user_id: applied.value.userId ? Number(applied.value.userId) : undefined,
+    type: applied.value.type === '__all__' ? undefined : applied.value.type,
+    delivery_review: tab.value === 'review' ? 1 : undefined,
+    status: tab.value === 'review' || applied.value.status === '__all__' ? undefined : applied.value.status,
+  })
+  if (!current())
+    return
+  review.value = tab.value === 'review' ? raw?.data?.review ?? null : null
+  const parsed = parsePaged(raw)
+  if (!parsed) {
+    rows.value = []
+    total.value = 0
+    notify(raw?.message ?? t('task.loadFail'), 'error')
+    return
   }
-  finally {
-    loading.value = false
-  }
+  rows.value = parsed.items.map(toRow)
+  total.value = parsed.total
+  markListReady()
 })
 
 onMounted(() => {
@@ -151,16 +152,25 @@ onMounted(() => {
     applied.value = { ...draft }
   void fetchList()
 })
+watch(tab, () => {
+  review.value = null
+  detailOpen.value = false
+  search()
+})
 watch([page, pageSize], ([, size], [, prevSize]) => {
-  if (size !== prevSize)
+  if (size !== prevSize && page.value !== 1) {
     page.value = 1
-  void fetchList(`${page.value}-${pageSize.value}`)
+    return
+  }
+  void fetchList()
 })
 
 function search() {
   applied.value = { ...draft, userId: draft.userId.trim() }
-  page.value = 1
-  void fetchList(`s-${Date.now()}`)
+  if (page.value === 1)
+    void fetchList()
+  else
+    page.value = 1
 }
 function reset() {
   Object.assign(draft, DRAFT_DEFAULT)
@@ -196,6 +206,16 @@ async function copyPrompt(text: string) {
   <div class="console-container">
     <ManagePageHeader :page-title="t('task.title')" :page-description="t('task.description')" />
 
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="tab"
+        :items="tabs"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="selectTab"
+      />
+    </div>
+
     <ManageFilterBar @search="search" @reset="reset">
         <ManageFilterField :label="t('common.user')" :value="applied.userId">
           <UInput v-model="draft.userId" :placeholder="t('task.userPh')" class="w-full" @keyup.enter="search" />
@@ -203,8 +223,7 @@ async function copyPrompt(text: string) {
         <ManageFilterField :label="t('common.type')" :value="applied.type">
           <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
         </ManageFilterField>
-        <UCheckbox v-model="draft.review" :label="t('task.review')" />
-        <ManageFilterField v-if="!draft.review" :label="t('common.status')" :value="applied.status">
+        <ManageFilterField v-if="tab === 'all'" :label="t('common.status')" :value="applied.status">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
         </ManageFilterField>
     </ManageFilterBar>

@@ -2,6 +2,7 @@
 import { adminCategoryApi, adminWorkApi, formatUnix, isOk, parsePaged } from '~/api/creative'
 import { uploadAssetFile } from '~/api/asset'
 import type { AdminShowcase } from '~/types/easytv-admin'
+import { workStatusLabel } from '~/utils/work-status'
 import { DEFAULT_WORK_COVER, resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
@@ -15,6 +16,10 @@ const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminShowcase[]>([])
+const modes = ['manual', 'auto', 'blocked'] as const
+const mode = ref<typeof modes[number]>('manual')
+const modeTabs = computed(() => modes.map(value => ({ value, label: t(`showcase.${value}`) })))
+const pendingId = ref(0)
 const defaultFilters = { title: '', category: '__all__', status: '1' }
 const draft = reactive({ ...defaultFilters })
 const applied = ref({ ...draft })
@@ -50,6 +55,7 @@ const statusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
   { label: t('common.onShelf'), value: '1' },
   { label: t('common.offShelf'), value: '2' },
+  { label: t('common.pendingReview'), value: '3' },
 ])
 
 const pageRows = computed(() => rows.value)
@@ -65,10 +71,11 @@ function toRow(item: any): AdminShowcase {
     id: item.id,
     title: item.title,
     authorName: item.author?.nickname || `#${item.user_id}`,
+    recommendation: item.recommendation,
     category: item.category || '',
     cover: resolveMediaUrl(item.cover_url) || DEFAULT_WORK_COVER,
     likes: Number(item.like_count) || 0,
-    status: item.status === 1 ? 1 : 2,
+    status: item.status,
     sortOrder: Number(item.sort_order) || 0,
     createdAt: formatUnix(item.published_at || item.created_at),
   }
@@ -89,7 +96,8 @@ const fetchList = useClientListFetch(async () => {
     const raw = await adminWorkApi.list({
       page: page.value,
       page_size: pageSize.value,
-      featured: 1,
+      featured: mode.value === 'manual' ? 1 : 0,
+      recommend_blocked: mode.value === 'blocked' ? 1 : 0,
       keyword: applied.value.title || undefined,
       category: applied.value.category === '__all__' ? undefined : applied.value.category,
       status: applied.value.status === '__all__' ? undefined : applied.value.status,
@@ -142,6 +150,38 @@ function reset() {
   search()
 }
 
+function switchMode(value: string | number) {
+  const next = modes.find(key => key === value)
+  if (!next || next === mode.value)
+    return
+  mode.value = next
+  clearSelection()
+  rows.value = []
+  total.value = 0
+  reset()
+}
+
+async function changeRecommendation(item: AdminShowcase, action: 'stop' | 'resume' | 'promote') {
+  if (pendingId.value)
+    return
+  pendingId.value = item.id
+  try {
+    const raw = await adminWorkApi.update(item.id, action === 'promote'
+      ? { featured: 1 }
+      : { recommend_blocked: action === 'stop' })
+    if (!isOk(raw)) {
+      notify(raw?.message ?? t('common.opFail'), 'error')
+      return
+    }
+    notify(t('showcase.updated'))
+    clearSelection()
+    await fetchList(`r-${Date.now()}`)
+  }
+  finally {
+    pendingId.value = 0
+  }
+}
+
 // ---- 加入精选：从已发布作品里挑 ----
 const PICK_PAGE_SIZE = 18
 const pickOpen = ref(false)
@@ -166,6 +206,7 @@ async function fetchPickPage(pageNo: number) {
     page_size: PICK_PAGE_SIZE,
     status: 1,
     featured: 0,
+    recommend_blocked: 0,
     keyword: pickKeyword.value.trim() || undefined,
     category: pickCategory.value === '__all__' ? undefined : pickCategory.value,
   })
@@ -379,7 +420,7 @@ const confirmTitle = computed(() => {
     return t('showcase.confirmBatchOff')
   if (confirmAction.value === 'delete')
     return t('showcase.confirmRemove')
-  return t('showcase.confirmStatus', { action: confirmItem.value?.status === 1 ? t('common.takeDown') : t('common.putOn') })
+  return t('showcase.confirmStatus', { action: confirmItem.value?.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview') })
 })
 const confirmTone = computed(() => {
   if (confirmAction.value === 'delete' || confirmAction.value === 'batch-remove')
@@ -437,7 +478,7 @@ async function confirm() {
       notify(raw?.message ?? t('common.opFail'), 'error')
       return
     }
-    notify(confirmAction.value === 'delete' ? t('showcase.removed') : (item.status === 1 ? t('showcase.offShelf') : t('showcase.onShelf')))
+    notify(confirmAction.value === 'delete' ? t('showcase.removed') : (item.status === 1 ? t('showcase.offShelf') : t('communityAudit.submitted')))
     confirmOpen.value = false
     await fetchList(`c-${Date.now()}`)
   }
@@ -449,11 +490,21 @@ async function confirm() {
 
 <template>
   <div class="console-container">
-    <ManagePageHeader :page-title="t('showcase.title')" :page-description="t('showcase.description')">
+    <ManagePageHeader :page-title="t('showcase.title')" :page-description="t(`showcase.${mode}Hint`)">
       <template #actions>
         <UButton type="button" icon="i-lucide-plus" @click="openPick">{{ t('showcase.create') }}</UButton>
       </template>
     </ManagePageHeader>
+
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="mode"
+        :items="modeTabs"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="switchMode"
+      />
+    </div>
 
     <ManageFilterBar @search="search" @reset="reset">
         <ManageFilterField :label="t('showcase.colTitle')">
@@ -472,7 +523,7 @@ async function confirm() {
         <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" />
         <span class="text-sm">{{ t('common.loading') }}</span>
       </div>
-      <UEmpty v-else-if="pageRows.length === 0" icon="i-lucide-film" :title="t('showcase.empty')" :description="t('showcase.emptyDesc')" class="min-h-72" />
+      <UEmpty v-else-if="pageRows.length === 0" icon="i-lucide-film" :title="mode === 'manual' ? t('showcase.empty') : t('showcase.noMatchWork')" :description="mode === 'manual' ? t('showcase.emptyDesc') : t('showcase.tryFilter')" class="min-h-72" />
       <template v-else>
         <ManageSelectionBar v-if="selected.length" :count="selected.length" @clear="clearSelection">
           <UButton
@@ -485,11 +536,11 @@ async function confirm() {
           >
             {{ t('showcase.batchTakeDown') }}{{ selectedOnShelf.length ? ` (${selectedOnShelf.length})` : '' }}
           </UButton>
-          <UButton type="button" size="sm" variant="soft" color="error" :disabled="confirming" @click="requestBatch('remove')">
+          <UButton v-if="mode === 'manual'" type="button" size="sm" variant="soft" color="error" :disabled="confirming" @click="requestBatch('remove')">
             {{ t('showcase.batchRemove') }} ({{ selected.length }})
           </UButton>
         </ManageSelectionBar>
-        <div class="overflow-x-auto">
+        <div class="showcase-list overflow-x-auto">
           <table class="w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
             <thead class="bg-zinc-50 text-left text-xs font-medium text-zinc-500 dark:bg-zinc-900">
               <tr>
@@ -499,8 +550,9 @@ async function confirm() {
                     :aria-label="t('common.selectAll')"
                     @update:model-value="toggleAll"
                   />
+                  <span class="compact-label">{{ t('common.selectAll') }}</span>
                 </th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.sort') }}</th>
+                <th v-if="mode !== 'blocked'" class="w-[1%] whitespace-nowrap px-4 py-3">{{ mode === 'manual' ? t('common.sort') : t('showcase.score') }}</th>
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ t('showcase.colTitle') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('showcase.authorName') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.category') }}</th>
@@ -518,10 +570,24 @@ async function confirm() {
                     @update:model-value="toggleOne(item.id, $event === true)"
                   />
                 </td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.sortOrder }}</td>
-                <td class="max-w-0 w-full px-4 py-3 text-left">
+                <td v-if="mode === 'manual'" class="work-score w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">
+                  <span class="compact-label">{{ t('common.sort') }}</span>{{ item.sortOrder }}
+                </td>
+                <td v-else-if="mode === 'auto'" class="work-score w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">
+                  <span class="compact-label">{{ t('showcase.score') }}</span>
+                  <template v-if="item.status === 1 && item.recommendation">
+                    <div class="flex items-center gap-2">
+                      <span class="font-medium">{{ item.recommendation.score.toFixed(2) }}</span>
+                      <UBadge v-if="item.recommendation.new" size="sm" variant="subtle">{{ t('showcase.fresh') }}</UBadge>
+                    </div>
+                    <div class="mt-1 text-xs text-muted">{{ t('showcase.reach', { n: item.recommendation.impressions }) }}</div>
+                    <div v-if="item.recommendation.home_rank" class="mt-1 text-xs text-primary">{{ t('showcase.homeRank', { n: item.recommendation.home_rank }) }}</div>
+                  </template>
+                  <template v-else>—</template>
+                </td>
+                <td class="work-title max-w-0 w-full px-4 py-3 text-left">
                   <div class="flex min-w-0 items-center gap-3">
-                    <div class="h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">
+                    <div class="h-12 w-20 shrink-0 overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200 sm:h-16 sm:w-28 dark:bg-zinc-800 dark:ring-zinc-700">
                       <img :src="item.cover || DEFAULT_WORK_COVER" alt="" class="h-full w-full object-cover">
                     </div>
                     <div class="min-w-0">
@@ -530,19 +596,23 @@ async function confirm() {
                     </div>
                   </div>
                 </td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.authorName }}</td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ item.category || '—' }}</td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums">{{ item.likes.toLocaleString() }}</td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3"><div class="max-w-32 truncate" :title="item.authorName">{{ item.authorName }}</div></td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3"><div class="max-w-28 truncate" :title="item.category">{{ item.category || '—' }}</div></td>
+                <td class="w-[1%] whitespace-nowrap px-4 py-3 tabular-nums"><span class="compact-label">{{ t('showcase.colLikes') }}</span>{{ item.likes.toLocaleString() }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
-                  <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ item.status === 1 ? t('common.onShelf') : t('common.offShelf') }}</UBadge>
+                  <UBadge :color="item.status === 1 ? 'success' : 'neutral'" variant="subtle">{{ t(workStatusLabel(item.status)) }}</UBadge>
                 </td>
-                <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
+                <td class="work-actions sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                   <div class="flex w-max flex-nowrap gap-1">
-                    <UButton type="button" size="sm" variant="soft" @click="openEdit(item)">{{ t('common.edit') }}</UButton>
-                    <UButton type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item, 'status')">
-                      {{ item.status === 1 ? t('common.takeDown') : t('common.putOn') }}
+                    <UButton v-if="mode === 'manual'" type="button" size="sm" variant="soft" @click="openEdit(item)">{{ t('common.edit') }}</UButton>
+                    <UButton v-if="mode === 'auto' && item.status === 1" type="button" size="sm" variant="soft" :disabled="!!pendingId" @click="changeRecommendation(item, 'promote')">{{ t('showcase.joinFeatured') }}</UButton>
+                    <UButton type="button" size="sm" variant="soft" color="neutral" :disabled="!!pendingId" @click="changeRecommendation(item, mode === 'blocked' ? 'resume' : 'stop')">
+                      {{ mode === 'blocked' ? t('showcase.resume') : t('showcase.stop') }}
                     </UButton>
-                    <UButton type="button" size="sm" variant="soft" color="error" @click="requestConfirm(item, 'delete')">{{ t('showcase.removeFeatured') }}</UButton>
+                    <UButton v-if="item.status === 1 || item.status === 2 || item.status === -1" type="button" size="sm" variant="soft" :color="item.status === 1 ? 'warning' : 'success'" @click="requestConfirm(item, 'status')">
+                      {{ item.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview') }}
+                    </UButton>
+                    <UButton v-if="mode === 'manual'" type="button" size="sm" variant="soft" color="error" @click="requestConfirm(item, 'delete')">{{ t('showcase.removeFeatured') }}</UButton>
                   </div>
                 </td>
               </tr>
@@ -710,7 +780,62 @@ async function confirm() {
       <template v-if="confirmAction === 'batch-remove'">{{ t('showcase.confirmBatchRemoveBody', { n: batchIds.length }) }}</template>
       <template v-else-if="confirmAction === 'batch-status'">{{ t('showcase.confirmBatchOffBody', { n: batchIds.length }) }}</template>
       <template v-else-if="confirmAction === 'delete'">{{ t('showcase.removeAsk', { name: confirmItem?.title }) }}</template>
-      <template v-else>{{ t('showcase.statusAsk', { action: confirmItem?.status === 1 ? t('common.takeDown') : t('common.putOn'), name: confirmItem?.title, extra: confirmItem?.status === 1 ? t('showcase.confirmWarn') : '' }) }}</template>
+      <template v-else>{{ t('showcase.statusAsk', { action: confirmItem?.status === 1 ? t('common.takeDown') : t('communityAudit.submitReview'), name: confirmItem?.title, extra: confirmItem?.status === 1 ? t('showcase.confirmWarn') : '' }) }}</template>
     </ManageConfirmModal>
   </div>
 </template>
+
+<style scoped>
+.showcase-list { container-type: inline-size; }
+.compact-label { display: none; }
+.showcase-list td.work-title { min-width: 18rem; }
+
+/* 侧栏会占用桌面宽度，按列表的实际可用空间切换布局。 */
+@container (width < 68rem) {
+  .showcase-list :is(table, thead, tbody) { display: block; }
+  .showcase-list tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+  }
+  .showcase-list :is(td, th) {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0;
+    width: auto;
+    font-size: 0.8125rem;
+  }
+  .showcase-list th:not(:first-child) { display: none; }
+  .showcase-list .compact-label { display: inline; color: var(--ui-text-muted); }
+  .showcase-list td.work-title {
+    order: -1;
+    flex: 1 1 calc(100% - 2rem);
+    min-width: 0;
+    max-width: none;
+    font-size: 0.875rem;
+  }
+  .showcase-list td:first-child { order: -2; }
+  .showcase-list td.work-score {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    column-gap: 0.625rem;
+  }
+  .work-score > div { margin-top: 0; }
+  .showcase-list td.work-actions {
+    order: 2;
+    position: static;
+    box-shadow: none;
+    max-width: 100%;
+  }
+  .work-actions > div { width: auto; flex-wrap: wrap; gap: 0.5rem; }
+}
+@container (40rem <= width < 68rem) {
+  .showcase-list td.work-title { flex-basis: 18rem; }
+  .showcase-list td.work-score { flex: 1 1 calc(100% - 24rem); }
+  .showcase-list td.work-actions { margin-left: auto; }
+}
+</style>

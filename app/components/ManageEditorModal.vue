@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { PublishStatus } from '~/types/easytv-admin'
+import type { WorkStatus } from '~/types/easytv-admin'
+import { workStatusLabel } from '~/utils/work-status'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   title: string
   icon: string
-  record?: { id: number, status: PublishStatus } | null
+  record?: { id: number, status: WorkStatus } | null
   saving: boolean
   uploading?: boolean
   compact?: boolean
@@ -63,7 +64,7 @@ async function save() {
         </template>
         <template v-else-if="record">
           <span class="size-2 shrink-0 rounded-full" :class="record.status === 1 ? 'bg-emerald-500' : 'bg-zinc-400'" />
-          <span class="truncate">{{ record.status === 1 ? t('common.onShelf') : t('common.offShelf') }}</span>
+          <span class="truncate">{{ t(workStatusLabel(record.status)) }}</span>
         </template>
       </div>
       <UButton type="button" color="neutral" variant="outline" class="h-11 justify-center rounded-lg px-4 sm:h-10" :disabled="busy" @click="open = false">

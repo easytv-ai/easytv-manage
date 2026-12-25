@@ -2,7 +2,7 @@
 import { stats as statsApi } from '~/api/stats'
 import { adminWithdrawApi } from '~/api/withdraw'
 import { adminUgcApi } from '~/api/ugc'
-import { adminReportApi, adminSkillApi, isOk } from '~/api/creative'
+import { adminReportApi, adminSkillApi, adminWorkApi, isOk } from '~/api/creative'
 import { adminPartnerApi } from '~/api/partner'
 
 const { t } = useI18n()
@@ -77,7 +77,8 @@ async function fetchStats() {
 const sample = { page: 1, page_size: 1 }
 const pending = { ...sample, status: 0 }
 const queues = [
-  { label: 'communityAudit.tabReport', icon: 'i-lucide-flag', to: { path: '/community-audit', query: { status: '0' } }, load: () => adminReportApi.list(pending) },
+  { label: 'communityAudit.tabWork', icon: 'i-lucide-clapperboard', to: { path: '/community-audit', query: { type: 'work', status: '0' } }, load: () => adminWorkApi.list({ ...sample, review_status: 0 }) },
+  { label: 'communityAudit.tabReport', icon: 'i-lucide-flag', to: { path: '/community-audit', query: { type: 'report', status: '0' } }, load: () => adminReportApi.list(pending) },
   { label: 'console.nav.ugc', icon: 'i-lucide-video', to: { path: '/ugc' }, load: () => adminUgcApi.list(pending) },
   { label: 'console.nav.skill', icon: 'i-lucide-blocks', to: { path: '/skill', query: { tab: 'pending' } }, load: () => adminSkillApi.list({ ...sample, source: 'user', review_status: 1 }) },
   { label: 'console.nav.partner', icon: 'i-lucide-handshake', to: { path: '/partner' }, load: () => adminPartnerApi.list(pending) },
@@ -106,7 +107,7 @@ async function refresh() {
       fetchStats(),
       loadFunnel(),
       loadCount('approved', () => adminPartnerApi.list({ ...sample, status: 1 })),
-      ...queues.map(q => loadCount(q.to.path, q.load)),
+      ...queues.map(q => loadCount(q.label, q.load)),
     ])
   }
   finally {
@@ -261,15 +262,15 @@ const channels = computed(() => {
           <h2 class="mb-2 font-semibold">{{ t('dashboard.queue') }}</h2>
           <NuxtLink
             v-for="q in queues"
-            :key="q.to.path"
+            :key="q.label"
             :to="localePath(q.to)"
             class="flex min-h-12 items-center gap-3 border-b border-default text-sm last:border-0 hover:text-primary"
           >
             <UIcon :name="q.icon" class="size-[17px] text-muted" />
             <span class="flex-1">{{ t(q.label) }}</span>
-            <span v-if="counts[q.to.path] === undefined" class="h-4 w-8 animate-pulse rounded bg-accented" />
-            <span v-else-if="counts[q.to.path] === null" class="text-xs text-muted">{{ t('dashboard.unavailable') }}</span>
-            <span v-else class="font-semibold tabular-nums" :class="counts[q.to.path] ? 'text-primary' : 'text-muted'">{{ counts[q.to.path] }}</span>
+            <span v-if="counts[q.label] === undefined" class="h-4 w-8 animate-pulse rounded bg-accented" />
+            <span v-else-if="counts[q.label] === null" class="text-xs text-muted">{{ t('dashboard.unavailable') }}</span>
+            <span v-else class="font-semibold tabular-nums" :class="counts[q.label] ? 'text-primary' : 'text-muted'">{{ counts[q.label] }}</span>
             <UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" />
           </NuxtLink>
         </section>

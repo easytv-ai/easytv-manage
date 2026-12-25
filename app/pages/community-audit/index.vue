@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useConsoleTabs, useTabListFetch } from '~/composables/useConsoleTabs'
 import { adminCommentApi, adminReportApi, adminWorkApi, formatUnix, isOk, parsePaged } from '~/api/creative'
-import type { AdminAudit, AuditType } from '~/types/easytv-admin'
+import { resolveMediaUrl } from '~/utils/media'
+import type { AdminAudit } from '~/types/easytv-admin'
 
 const { t } = useI18n()
 useHead({ title: () => t('communityAudit.pageTitle') })
@@ -10,16 +12,16 @@ const { notify } = useNotifyToast()
 const runtimeConfig = useRuntimeConfig()
 const siteUrl = String((runtimeConfig.public as any).studioUrl || '').replace(/\/$/, '')
 
-const { loading, listReady, beginListLoad, markListReady } = useListReadyState()
+const { tab, selectTab } = useConsoleTabs(['work', 'comment', 'report'], 'type')
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const rows = ref<AdminAudit[]>([])
-const draft = reactive({
-  keyword: '',
-  type: 'report' as AuditType,
-  status: useRoute().query.status === '0' ? '0' : '__all__',
-})
+const preview = ref<AdminAudit | null>(null)
+function defaultFilters() {
+  return { keyword: '', status: tab.value === 'comment' ? '__all__' : '0', target: '__all__' }
+}
+const draft = reactive(defaultFilters())
 const applied = ref({ ...draft })
 type ConfirmAction = 'pass' | 'reject' | 'hide' | 'restore' | 'delete'
 const confirmOpen = ref(false)
@@ -28,15 +30,22 @@ const confirmAudit = ref<AdminAudit | null>(null)
 const confirmRemark = ref('')
 const confirming = ref(false)
 
-const typeItems = computed(() => [
-  { label: t('communityAudit.tabReport'), value: 'report' },
+const tabs = computed(() => [
   { label: t('communityAudit.tabWork'), value: 'work' },
+  { label: t('communityAudit.manageComments'), value: 'comment' },
+  { label: t('communityAudit.tabReport'), value: 'report' },
+])
+const isReport = computed(() => tab.value === 'report')
+const isComment = computed(() => tab.value === 'comment')
+const targetItems = computed(() => [
+  { label: t('common.allTypes'), value: '__all__' },
+  { label: t('communityAudit.work'), value: 'work' },
   { label: t('communityAudit.tabComment'), value: 'comment' },
 ])
 const reviewStatusItems = computed(() => [
   { label: t('common.allStatus'), value: '__all__' },
-  { label: t('common.pendingReview'), value: '0' },
-  { label: t('communityAudit.passed'), value: '1' },
+  { label: isReport.value ? t('communityAudit.pending') : t('common.pendingReview'), value: '0' },
+  { label: isReport.value ? t('communityAudit.statusUpheld') : t('communityAudit.passed'), value: '1' },
   { label: t('communityAudit.statusRejected'), value: '2' },
 ])
 const commentStatusItems = computed(() => [
@@ -44,16 +53,8 @@ const commentStatusItems = computed(() => [
   { label: t('common.normal'), value: '1' },
   { label: t('communityAudit.hidden'), value: '2' },
 ])
-const statusItems = computed(() => draft.type === 'comment' ? commentStatusItems.value : reviewStatusItems.value)
-const typeLabels = computed<Record<AuditType, string>>(() => ({
-  work: t('communityAudit.work'),
-  report: t('communityAudit.report'),
-  comment: t('communityAudit.tabComment'),
-}))
-
+const statusItems = computed(() => isComment.value ? commentStatusItems.value : reviewStatusItems.value)
 const pageRows = computed(() => rows.value)
-const isReport = computed(() => applied.value.type === 'report')
-const isComment = computed(() => applied.value.type === 'comment')
 
 /** 评论行：status 1 正常 → AuditStatus 1；2 已隐藏 → 2 */
 function commentToRow(item: any): AdminAudit {
@@ -104,57 +105,65 @@ function workToRow(item: any): AdminAudit {
     targetTitle: item.title,
     reason: item.category || '—',
     status: item.review_status === 1 ? 1 : item.review_status === 2 ? 2 : 0,
-    createdAt: formatUnix(item.published_at || item.created_at),
+    createdAt: formatUnix(item.updated_at || item.created_at),
+    videoUrl: resolveMediaUrl(item.video_url),
+    coverUrl: resolveMediaUrl(item.cover_url),
+    reviewToken: item.review_token,
     workId: item.id,
     remark: item.remark || '',
   }
 }
 
-const fetchList = useClientListFetch(async () => {
-  beginListLoad()
-  try {
-    const status = applied.value.status === '__all__' ? undefined : Number(applied.value.status)
-    const query = { page: page.value, page_size: pageSize.value, keyword: applied.value.keyword || undefined }
-    const raw = applied.value.type === 'report'
-      ? await adminReportApi.list({ ...query, status })
-      : applied.value.type === 'comment'
-        ? await adminCommentApi.list({ ...query, status })
-        : await adminWorkApi.list({ ...query, review_status: status })
-    const parsed = parsePaged(raw)
-    if (!parsed) {
-      rows.value = []
-      total.value = 0
-      notify(raw?.message ?? t('communityAudit.loadFail'), 'error')
-      return
-    }
-    rows.value = parsed.items.map(applied.value.type === 'report' ? reportToRow : applied.value.type === 'comment' ? commentToRow : workToRow)
-    total.value = parsed.total
-    markListReady()
+const { loading, listReady, markListReady, fetchList } = useTabListFetch(tab, async (current) => {
+  const status = applied.value.status === '__all__' ? undefined : Number(applied.value.status)
+  const query = { page: page.value, page_size: pageSize.value, keyword: applied.value.keyword || undefined }
+  const target = applied.value.target
+  const raw = isReport.value
+    ? await adminReportApi.list({ ...query, status, target_type: target === 'work' || target === 'comment' ? target : undefined })
+    : isComment.value
+      ? await adminCommentApi.list({ ...query, status })
+      : await adminWorkApi.list({ ...query, review_status: status ?? 'all' })
+  if (!current())
+    return
+  const parsed = parsePaged(raw)
+  if (!parsed) {
+    rows.value = []
+    total.value = 0
+    notify(raw?.message ?? t('communityAudit.loadFail'), 'error')
+    return
   }
-  finally {
-    loading.value = false
-  }
+  rows.value = parsed.items.map(isReport.value ? reportToRow : isComment.value ? commentToRow : workToRow)
+  total.value = parsed.total
+  markListReady()
 })
 
 onMounted(() => void fetchList())
 watch([page, pageSize], ([, size], [, prevSize]) => {
-  if (size !== prevSize)
+  if (size !== prevSize && page.value !== 1) {
     page.value = 1
-  void fetchList(`${page.value}-${pageSize.value}`)
+    return
+  }
+  void fetchList()
 })
 
-watch(() => draft.type, () => {
-  draft.status = '__all__'
+watch(tab, () => {
+  preview.value = null
+  confirmOpen.value = false
+  rows.value = []
+  total.value = 0
+  reset()
 })
 
 function search() {
-  applied.value = { keyword: draft.keyword.trim(), type: draft.type, status: draft.status }
-  page.value = 1
-  void fetchList(`s-${Date.now()}`)
+  applied.value = { ...draft, keyword: draft.keyword.trim() }
+  if (page.value === 1)
+    void fetchList()
+  else
+    page.value = 1
 }
 
 function reset() {
-  Object.assign(draft, { keyword: '', type: 'report', status: '__all__' })
+  Object.assign(draft, defaultFilters())
   search()
 }
 
@@ -218,7 +227,7 @@ async function confirm() {
       const result = confirmAction.value === 'pass' ? 1 : 2
       const raw = audit.type === 'report'
         ? await adminReportApi.setStatus(audit.id, result, remark)
-        : await adminWorkApi.review(audit.id, result, remark)
+        : await adminWorkApi.review(audit.id, result, audit.reviewToken || '', remark)
       if (!isOk(raw)) {
         notify(raw?.message ?? t('common.opFail'), 'error')
         return
@@ -229,7 +238,7 @@ async function confirm() {
         notify(confirmAction.value === 'pass' ? t('communityAudit.workPassed') : t('communityAudit.workRejected'))
     }
     confirmOpen.value = false
-    await fetchList(`c-${Date.now()}`)
+    await fetchList()
   }
   finally {
     confirming.value = false
@@ -249,7 +258,7 @@ function statusLabel(audit: AdminAudit) {
     return audit.type === 'report' ? t('communityAudit.statusUpheld') : t('communityAudit.passed')
   if (audit.status === 2)
     return t('communityAudit.statusRejected')
-  return t('common.pendingReview')
+  return audit.type === 'report' ? t('communityAudit.pending') : t('common.pendingReview')
 }
 
 function statusColor(status: AdminAudit['status']) {
@@ -269,12 +278,22 @@ function watchUrl(audit: AdminAudit) {
   <div class="console-container">
     <ManagePageHeader :page-title="t('communityAudit.title')" :page-description="t('communityAudit.description')" />
 
+    <div class="mb-4 overflow-x-auto">
+      <UTabs
+        :model-value="tab"
+        :items="tabs"
+        :content="false"
+        class="w-max min-w-full sm:min-w-80"
+        @update:model-value="selectTab"
+      />
+    </div>
+
     <ManageFilterBar @search="search" @reset="reset">
         <ManageFilterField :label="t('common.keyword')">
-          <UInput icon="i-lucide-search" v-model="draft.keyword" :placeholder="t('communityAudit.keywordPhWork')" class="w-full" @keyup.enter="search" />
+          <UInput icon="i-lucide-search" v-model="draft.keyword" :placeholder="isComment ? t('communityAudit.colComment') : isReport ? t('communityAudit.reportSearch') : t('communityAudit.colTitle')" class="w-full" @keyup.enter="search" />
         </ManageFilterField>
-        <ManageFilterField :label="t('common.type')">
-          <ManageSelect v-model="draft.type" :items="typeItems" value-key="value" class="w-full" />
+        <ManageFilterField v-if="isReport" :label="t('communityAudit.colTarget')">
+          <ManageSelect v-model="draft.target" :items="targetItems" value-key="value" class="w-full" />
         </ManageFilterField>
         <ManageFilterField :label="t('common.status')" :value="draft.status">
           <ManageSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" />
@@ -301,10 +320,10 @@ function watchUrl(audit: AdminAudit) {
                 <th class="min-w-0 w-full px-4 py-3 text-left">{{ isReport ? t('communityAudit.colReason') : isComment ? t('communityAudit.colComment') : t('skill.review.descriptionLabel') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ isReport ? t('communityAudit.colReporter') : isComment ? t('communityAudit.colAuthor') : t('communityAudit.colOwner') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ isReport ? t('communityAudit.colTarget') : isComment ? t('communityAudit.colWork') : t('communityAudit.work') }}</th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.type') }}</th>
+                <th v-if="isReport" class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.type') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ isReport ? t('common.reason') : isComment ? t('communityAudit.colLevel') : t('common.category') }}</th>
                 <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ t('common.status') }}</th>
-                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ isReport || isComment ? t('communityAudit.submittedAt') : t('communityAudit.publishedAt') }}</th>
+                <th class="w-[1%] whitespace-nowrap px-4 py-3">{{ isReport || isComment ? t('communityAudit.submittedAt') : t('communityAudit.updatedAt') }}</th>
                 <th class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-zinc-50 px-4 py-3 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] dark:bg-zinc-900">{{ t('common.actions') }}</th>
               </tr>
             </thead>
@@ -316,9 +335,13 @@ function watchUrl(audit: AdminAudit) {
                 </td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ audit.authorName }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
-                  <a :href="watchUrl(audit)" target="_blank" rel="noopener" class="text-primary hover:underline">{{ audit.targetTitle }}</a>
+                  <button v-if="audit.type === 'work'" type="button" class="inline-flex max-w-64 items-center gap-2 text-primary hover:underline" @click="preview = audit">
+                    <UIcon name="i-lucide-circle-play" class="size-4 shrink-0" />
+                    <span class="truncate">{{ audit.targetTitle }}</span>
+                  </button>
+                  <a v-else :href="watchUrl(audit)" target="_blank" rel="noopener" class="text-primary hover:underline">{{ audit.targetTitle }}</a>
                 </td>
-                <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ audit.type === 'report' && audit.targetType === 'comment' ? t('communityAudit.typeCommentReport') : typeLabels[audit.type] }}</td>
+                <td v-if="isReport" class="w-[1%] whitespace-nowrap px-4 py-3">{{ audit.targetType === 'comment' ? t('communityAudit.tabComment') : t('communityAudit.work') }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">{{ audit.reason }}</td>
                 <td class="w-[1%] whitespace-nowrap px-4 py-3">
                   <UBadge :color="statusColor(audit.status)" variant="subtle">
@@ -333,7 +356,7 @@ function watchUrl(audit: AdminAudit) {
                     <UButton type="button" size="sm" variant="soft" color="error" :disabled="confirming" @click="requestConfirm(audit, 'delete')">{{ t('common.delete') }}</UButton>
                   </div>
                   <div v-else-if="audit.status === 0" class="flex w-max flex-nowrap gap-1">
-                    <UButton type="button" size="sm" variant="soft" :color="isReport ? 'error' : 'success'" @click="requestConfirm(audit, 'pass')">
+                    <UButton type="button" size="sm" variant="soft" :color="isReport ? 'error' : 'success'" :disabled="audit.type === 'work' && (!audit.videoUrl || !audit.reviewToken)" @click="requestConfirm(audit, 'pass')">
                       {{ passLabel(audit) }}
                     </UButton>
                     <UButton type="button" size="sm" variant="soft" :color="isReport ? 'neutral' : 'error'" @click="requestConfirm(audit, 'reject')">
@@ -353,6 +376,16 @@ function watchUrl(audit: AdminAudit) {
         />
       </template>
     </div>
+
+    <UModal :open="!!preview" :title="preview?.targetTitle" :ui="{ content: 'w-[min(96vw,48rem)]' }" @update:open="open => { if (!open) preview = null }">
+      <template #body>
+        <div v-if="preview" class="space-y-3">
+          <video v-if="preview.videoUrl" :src="preview.videoUrl" :poster="preview.coverUrl" class="max-h-[55vh] w-full rounded-lg bg-black" controls playsinline preload="metadata" />
+          <p v-else>{{ t('communityAudit.missingVideo') }}</p>
+          <p class="whitespace-pre-wrap break-words text-sm">{{ preview.content }}</p>
+        </div>
+      </template>
+    </UModal>
 
     <UModal
       v-model:open="confirmOpen"
@@ -380,6 +413,10 @@ function watchUrl(audit: AdminAudit) {
             </p>
             <p v-if="isCommentAction && confirmAudit?.content" class="mt-2 line-clamp-3 rounded-md bg-zinc-50 px-3 py-2 text-xs text-zinc-500 dark:bg-zinc-900">{{ confirmAudit.content }}</p>
           </div>
+          <template v-if="confirmAudit?.type === 'work'">
+            <video v-if="confirmAudit.videoUrl" :src="confirmAudit.videoUrl" :poster="confirmAudit.coverUrl" controls playsinline preload="metadata" class="max-h-[40vh] w-full rounded-lg bg-black" />
+            <p class="whitespace-pre-wrap break-words text-sm">{{ confirmAudit.content }}</p>
+          </template>
           <UFormField v-if="showRemark" :label="t('communityAudit.remarkLabel')" :hint="remarkHint()">
             <UInput v-model="confirmRemark" maxlength="255" :placeholder="t('communityAudit.rejectRemarkPh')" class="w-full" />
           </UFormField>
