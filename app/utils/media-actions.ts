@@ -113,6 +113,22 @@ export function serializeMediaActionsDisabled(
   return out.join(',')
 }
 
+// 与 EasyTV ModelPrice.CanTranscribe 一致。合成的逐字时间戳不能用于识别已有录音。
+export function transcriptionBlock(model: string, unit: string) {
+  if (/realtime/i.test(model))
+    return 'transcribeRealtime'
+  if (/tts|text-to-speech/i.test(model))
+    return 'transcribeTts'
+  if (!['call', 'second', 'million_seconds', 'million_tokens'].includes(unit))
+    return 'transcribeUnit'
+  return ''
+}
+
+export function infersTranscription(model: string) {
+  const name = model.trim().split('/').pop() || ''
+  return /transcribe|whisper|-asr|^asr-/i.test(name)
+}
+
 export type MediaActionCoverage = {
   action: string
   engine?: string

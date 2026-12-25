@@ -48,7 +48,10 @@ function loadView(name, user, http, route) {
   Object.assign(imports, load('~/composables/useAdminAccess'), load('~/composables/useListReadyState'), load('~/composables/useRowSelection'))
   if (name === 'pages/model-price/index')
     Object.assign(imports, load('~/composables/useGatewayModels'))
-  return { view: load('~/' + name + '.vue').default, modal: load('~/components/ManageConfirmModal.vue').default }
+  const view = load('~/' + name + '.vue').default
+  if (name === 'pages/model-price/index')
+    view.components = { ...view.components, TokenRates: load('~/components/TokenRates.vue').default }
+  return { view, modal: load('~/components/ManageConfirmModal.vue').default }
 }
 
 // 内存节点仅实现这些页面需要的操作。

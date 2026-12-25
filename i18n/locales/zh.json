@@ -1910,6 +1910,10 @@
     "imageInputUrl": "带图片地址（generations 的 image 参数）",
     "imageInputNone": "不支持参考图",
     "abilities": "媒体能力标签",
+    "transcribeTts": "该模型用文字合成语音。合成时间戳只能对齐原台词，无法识别已有录音。",
+    "transcribeRealtime": "实时对话模型不能转写上传的音频文件。",
+    "transcribeUnit": "文件转写支持按次、按秒、每百万秒或每百万 Token 计费。",
+    "transcribeHelp": "仅为支持 /v1/audio/transcriptions 的语音识别模型勾选「语音转字幕」。",
     "abilitiesHelp": "画布视频工具条的 AI 动作按能力匹配模型：勾上后对应按钮才可用（如给 Kling-3.0-Omni 勾「深度动作捕捉」）。不勾时按模型名推断（名字含 upscale / subtitle / vocal / matting / mocap 等）。",
     "ability": {
       "upscale": "高清 / 超分",
@@ -1924,7 +1928,7 @@
       "depth_extract": "深度提取",
       "native_audio": "原生带声（口播）",
       "video_reference": "参考视频（全能参考 / 爆款复刻）",
-      "transcribe": "语音转写"
+      "transcribe": "语音转字幕"
     },
     "syncGateway": "同步网关",
     "syncGatewayAll": "从网关同步参数",
@@ -2485,7 +2489,7 @@
     "growthModelMissing": "{name}（不在已启用列表）",
     "growthPlanPromptHint": "留空使用内置策划案提示词。改这里会立刻影响新的成片策划，不必发版。",
     "growthPlanPromptPh": "留空使用内置提示词",
-    "growthTranscribeHint": "画布「语音转字幕」优先用它，须是已定价且勾了「语音转写」的模型；留空按能力位自动挑",
+    "growthTranscribeHint": "画布「语音转字幕」优先使用此模型。留空时根据转写能力自动选择。",
     "growthStoryboardHint": "逐帧拉片解读优先用它；留空则用看图文本模型，再空则自动挑",
     "coverTitle": "成片能力",
     "coverDesc": "服务器当前可用的抽帧手段，只读探测结果，不可在此修改。",

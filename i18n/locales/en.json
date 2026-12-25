@@ -1910,6 +1910,10 @@
     "imageInputUrl": "Image URLs (generations image parameter)",
     "imageInputNone": "No reference images",
     "abilities": "Media abilities",
+    "transcribeTts": "This model synthesizes speech from text. Synthesis timestamps align the script and cannot transcribe an existing recording.",
+    "transcribeRealtime": "Realtime conversation models cannot transcribe uploaded recordings.",
+    "transcribeUnit": "File transcription supports pricing per request, second, million seconds or million tokens.",
+    "transcribeHelp": "Select Speech to subtitles only for recognition models that support /v1/audio/transcriptions.",
     "abilitiesHelp": "AI actions on the canvas video toolbar pick models by ability: a button only becomes available once a model is tagged (e.g. tag Kling-3.0-Omni with Motion capture). Untagged models are inferred from their name (upscale / subtitle / vocal / matting / mocap …).",
     "ability": {
       "upscale": "Upscale",
@@ -1924,7 +1928,7 @@
       "depth_extract": "Depth extract",
       "native_audio": "Native audio (talking head)",
       "video_reference": "Video reference (omni reference / viral remake)",
-      "transcribe": "Transcription"
+      "transcribe": "Speech to subtitles"
     },
     "syncGateway": "Sync gateway",
     "syncGatewayAll": "Sync params from gateway",
@@ -2485,7 +2489,7 @@
     "growthModelMissing": "{name} (not in the enabled list)",
     "growthPlanPromptHint": "Leave empty to use the built-in screenplay prompt. Changes apply to new compositions immediately.",
     "growthPlanPromptPh": "Leave empty for the built-in prompt",
-    "growthTranscribeHint": "Preferred model for speech-to-subtitle. Must be a priced model tagged Transcribe; leave empty to pick by capability.",
+    "growthTranscribeHint": "The canvas uses this model for speech to subtitles. Leave blank to select a compatible transcription model automatically.",
     "growthStoryboardHint": "Preferred model for frame-by-frame analysis. Leave empty to use the vision text model, then auto-pick.",
     "coverTitle": "Video finishing capabilities",
     "coverDesc": "Frame-extraction methods available on this server. Read-only probe result.",

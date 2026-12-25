@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { adminModelPriceApi } from '~/api/billing'
+import { infersTranscription, transcriptionBlock } from '~/utils/media-actions'
 import { parsePaged } from '~/api/creative'
 import settingApi from '~/api/setting'
 import { diffSettingEntries, parseSettingMap, toSettingValue } from '~/utils/admin-setting'
@@ -28,6 +29,7 @@ interface GrowthField {
 
 interface PricedModel {
   model: string
+  unit: string
   label: string
   type: string
   status: number
@@ -198,15 +200,14 @@ function applySettings(map: Record<string, any>) {
 }
 
 function hasAbility(row: PricedModel, ability: string) {
-  if (ability === 'transcribe' && (row.type !== 'audio' || /tts|realtime|text-to-speech/i.test(row.model)))
+  if (ability === 'transcribe' && (row.type !== 'audio' || transcriptionBlock(row.model, row.unit)))
     return false
   const declared = row.abilities.split(',').map(part => part.trim().toLowerCase()).filter(Boolean)
   if (declared.includes(ability))
     return true
   if (ability !== 'transcribe')
     return false
-  const name = row.model.toLowerCase()
-  return /transcribe|whisper|-asr|^asr-/.test(name)
+  return infersTranscription(row.model)
 }
 
 const MODEL_AUTO = '__auto__'
@@ -284,6 +285,7 @@ async function loadPrices() {
     label: String(item?.label || ''),
     type: String(item?.type || ''),
     status: Number(item?.status) === 2 ? 2 : 1,
+    unit: String(item?.unit || ''),
     abilities: String(item?.abilities || ''),
     imageInput: String(item?.image_input || ''),
   })).filter(item => item.model)

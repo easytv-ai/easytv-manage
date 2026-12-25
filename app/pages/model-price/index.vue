@@ -4,7 +4,7 @@ import { adminGatewayApi } from '~/api/gateway'
 import mediaApi, { type AdminMediaAction } from '~/api/media'
 import { formatUnix, isOk, parsePaged } from '~/api/creative'
 import { CONSOLE_DEFAULT_PAGE_SIZE } from '~/utils/consoleSelectItems'
-import { modelEngineCoverage } from '~/utils/media-actions'
+import { infersTranscription, modelEngineCoverage, transcriptionBlock } from '~/utils/media-actions'
 import type { GatewayModel } from '~/utils/gateway-models'
 
 const { t } = useI18n()
@@ -191,13 +191,27 @@ const errors = reactive({ model: '', pointsPerUnit: '', dailyFreeQuota: '', prom
 // USelect 不接受空串作选项值，「按模型名推断」用 auto 占位，提交时换回空串
 // 媒体工具能力标签（API.md 23.1 白名单；顺序与后端 AllAbilities 一致）：打了标签的模型才会点亮画布上对应的按钮
 const ABILITY_KEYS = ['upscale', 'remove_subtitle', 'vocal_separation', 'bgm_separation', 'matting', 'subject_remove', 'subject_modify', 'subject_replace', 'motion_capture', 'depth_extract', 'native_audio', 'video_reference', 'transcribe'] as const
+const transcribeBlock = computed(() => transcriptionBlock(form.model, form.unit))
+const abilityHelp = computed(() => {
+  if (form.type !== 'audio')
+    return t('modelPrice.abilitiesHelp')
+  return t('modelPrice.' + (transcribeBlock.value || 'transcribeHelp'))
+})
 const abilityItems = computed(() => ABILITY_KEYS
-  .filter(key => key !== 'transcribe' || (form.type === 'audio' && form.unit !== 'million_chars' && !/tts|realtime|text-to-speech/i.test(form.model)))
-  .map(key => ({ value: key, label: t(`modelPrice.ability.${key}`) })))
+  .filter(key => form.type === 'audio'
+    ? key === 'transcribe' || key === 'vocal_separation' || key === 'bgm_separation'
+    : key !== 'transcribe')
+  .map(key => ({
+    value: key,
+    label: t('modelPrice.ability.' + key),
+    disabled: key === 'transcribe' && Boolean(transcribeBlock.value),
+  })))
 function splitAbilities(raw: string): string[] {
   return String(raw || '').split(',').map(v => v.trim().toLowerCase()).filter(v => (ABILITY_KEYS as readonly string[]).includes(v))
 }
 function toggleAbility(key: string, on: boolean | 'indeterminate') {
+  if (key === 'transcribe' && (form.type !== 'audio' || transcribeBlock.value))
+    return
   const next = form.abilities.filter(v => v !== key)
   if (on === true)
     next.push(key)
@@ -816,7 +830,7 @@ async function openEdit(row: PriceRow) {
     resolutions: item.resolutions || '',
     frameMatch: item.frameMatch === 1,
     imageInput: item.imageInput || 'auto',
-    abilities: splitAbilities(item.abilities).filter(key => key !== 'transcribe' || (item.type === 'audio' && item.unit !== 'million_chars' && !/tts|realtime|text-to-speech/i.test(item.model))),
+    abilities: splitAbilities(item.abilities),
     promoStartsAt: tsToLocalInput(item.promoStartsAt),
     promoEndsAt: tsToLocalInput(item.promoEndsAt),
   })
@@ -855,14 +869,14 @@ watch(() => form.unit, (unit) => {
   }
 }, { flush: 'sync' })
 
-function freeUnit(type: string, model: string, abilities: string[]) {
+function freeUnit(type: string, model: string, abilities: string[], unit = 'call') {
   if (type === 'text')
     return 'calls'
   if (type !== 'audio' || /realtime/i.test(model))
     return ''
-  return !/tts|text-to-speech/i.test(model) && (abilities.includes('transcribe') || /transcribe|whisper|-asr|^asr-/i.test(model)) ? 'seconds' : 'characters'
+  return !transcriptionBlock(model, unit) && (abilities.includes('transcribe') || infersTranscription(model)) ? 'seconds' : 'characters'
 }
-const quotaUnit = computed(() => freeUnit(form.type, form.model, form.abilities))
+const quotaUnit = computed(() => freeUnit(form.type, form.model, form.abilities, form.unit))
 const quotaOn = computed(() => Boolean(quotaUnit.value && form.freeEnabled))
 
 function toggleFree(enabled: boolean) {
@@ -920,8 +934,9 @@ async function submit() {
       payload.durations = form.durations.trim()
     if (!current || form.resolutions.trim() !== current.resolutions)
       payload.resolutions = form.resolutions.trim()
-    if (!current || form.abilities.join(',') !== splitAbilities(current.abilities).join(','))
-      payload.abilities = form.abilities.join(',')
+    const abilities = form.abilities.filter(key => key !== 'transcribe' || (form.type === 'audio' && !transcribeBlock.value))
+    if (!current || abilities.join(',') !== splitAbilities(current.abilities).join(','))
+      payload.abilities = abilities.join(',')
     if (!current || current.unit !== form.unit || (!form.autoPrice && Number(form.pointsPerUnit) !== current.pointsPerUnit))
       payload.points_per_unit = Number(form.pointsPerUnit)
     if (!current || form.autoPrice !== (current.autoPrice === true) || payload.points_per_unit !== undefined)
@@ -1393,7 +1408,7 @@ async function confirmImport() {
                 <template v-else>{{ item.pointsPerUnit }} {{ t('modelPrice.points') }}</template>
                 <div v-if="item.freeEnabled" class="mt-1">
                   <UBadge color="success" variant="subtle" size="sm">
-                    {{ t('modelPrice.freeBadge', { n: item.dailyFreeQuota, unit: t('modelPrice.' + freeUnit(item.type, item.model, splitAbilities(item.abilities))) }) }}
+                    {{ t('modelPrice.freeBadge', { n: item.dailyFreeQuota, unit: t('modelPrice.' + freeUnit(item.type, item.model, splitAbilities(item.abilities), item.unit)) }) }}
                   </UBadge>
                 </div>
                 <div class="mt-0.5 text-xs" :class="item.autoPrice ? 'text-primary' : 'text-zinc-500'">
@@ -1790,24 +1805,25 @@ async function confirmImport() {
               <UFormField :label="t('modelPrice.promoEndsAt')" :help="t('modelPrice.promoEndsHelp')" :error="errors.promoEndsAt || undefined">
                 <UInput v-model="form.promoEndsAt" type="datetime-local" class="w-full" />
               </UFormField>
-              <UFormField :label="t('modelPrice.durations')" :help="t('modelPrice.durationsHelp')">
+              <UFormField v-if="form.type !== 'audio'" :label="t('modelPrice.durations')" :help="t('modelPrice.durationsHelp')">
                 <UInput v-model="form.durations" class="w-full" placeholder="4,8,12" />
               </UFormField>
-              <UFormField :label="t('modelPrice.resolutions')" :help="t('modelPrice.resolutionsHelp')">
+              <UFormField v-if="form.type !== 'audio'" :label="t('modelPrice.resolutions')" :help="t('modelPrice.resolutionsHelp')">
                 <UInput v-model="form.resolutions" class="w-full" placeholder="512P,768P,1080P" />
               </UFormField>
-              <UFormField :label="t('modelPrice.frameMatch')" :help="t('modelPrice.frameMatchHelp')" class="sm:col-span-2">
+              <UFormField v-if="form.type !== 'audio'" :label="t('modelPrice.frameMatch')" :help="t('modelPrice.frameMatchHelp')" class="sm:col-span-2">
                 <USwitch v-model="form.frameMatch" :label="t('modelPrice.frameMatchOn')" />
               </UFormField>
               <UFormField v-if="form.type === 'image'" :label="t('modelPrice.imageInput')" :help="t('modelPrice.imageInputHelp')" class="sm:col-span-2">
                 <ManageSelect v-model="form.imageInput" :items="imageInputItems" value-key="value" :ui="modalSelectUi" class="w-full" />
               </UFormField>
-              <UFormField v-if="form.type === 'video' || form.type === 'audio' || form.type === 'image'" :label="t('modelPrice.abilities')" :help="t('modelPrice.abilitiesHelp')" class="sm:col-span-2">
+              <UFormField v-if="form.type === 'video' || form.type === 'audio' || form.type === 'image'" :label="t('modelPrice.abilities')" :help="abilityHelp" class="sm:col-span-2">
                 <div class="flex flex-wrap gap-x-5 gap-y-2">
                   <UCheckbox
                     v-for="item in abilityItems"
                     :key="item.value"
-                    :model-value="form.abilities.includes(item.value)"
+                    :disabled="item.disabled"
+                    :model-value="!item.disabled && form.abilities.includes(item.value)"
                     :label="item.label"
                     @update:model-value="toggleAbility(item.value, $event)"
                   />
