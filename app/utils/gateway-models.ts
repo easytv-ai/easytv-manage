@@ -1,7 +1,7 @@
 /** 网关模型（GET /admin/gateway/fetch-models）的前端结构、导入条目与向导缺省勾选规则。 */
 
 export type GatewayModelType = 'text' | 'image' | 'video' | 'audio'
-export type GatewayModelUnit = 'second' | 'image' | 'call'
+export type GatewayModelUnit = 'second' | 'image' | 'call' | 'million_chars' | 'million_seconds' | 'million_tokens'
 
 export type GatewayModel = {
   model: string
@@ -10,6 +10,7 @@ export type GatewayModel = {
   unit: GatewayModelUnit
   suggestPoints: number
   /** 每计价单位的网关成本（元） */
+  tokenPricing?: string
   priceYuan: number
   /** 折算依据说明 */
   estimate: string
@@ -27,7 +28,7 @@ export type GatewayModel = {
 export const GATEWAY_MODEL_TYPES: GatewayModelType[] = ['text', 'image', 'video', 'audio']
 
 const GATEWAY_TYPES = new Set<GatewayModelType>(GATEWAY_MODEL_TYPES)
-const GATEWAY_UNITS = new Set<GatewayModelUnit>(['second', 'image', 'call'])
+const GATEWAY_UNITS = new Set<GatewayModelUnit>(['second', 'image', 'call', 'million_chars', 'million_seconds', 'million_tokens'])
 
 function mapGatewayType(item: any): GatewayModelType {
   const eps = Array.isArray(item?.supported_endpoint_types)
@@ -61,6 +62,7 @@ export function toGatewayModel(item: any): GatewayModel {
     label: String(item?.label || item?.model || '').trim(),
     unit,
     suggestPoints: Number(item?.suggest_points) || 0,
+    tokenPricing: item?.token_pricing || undefined,
     priceYuan: Number(item?.price_yuan) || 0,
     estimate: String(item?.estimate || ''),
     resolutions: String(item?.resolutions || ''),

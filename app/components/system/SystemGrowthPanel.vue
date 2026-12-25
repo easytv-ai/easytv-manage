@@ -17,7 +17,6 @@ type SectionId = 'signup' | 'checkin' | 'invite' | 'bonus' | 'promo' | 'points' 
 interface GrowthField {
   key: string
   kind: FieldKind
-  def: string
   placeholder?: string
   /** kind=model：按定价表的类型过滤；留空表示不限类型 */
   modelType?: ModelType
@@ -45,106 +44,106 @@ const SECTIONS: GrowthSection[] = [
   {
     id: 'signup',
     fields: [
-      { key: 'GrowthSignupPoints', kind: 'int', def: '200' },
-      { key: 'GrowthSignupValidDays', kind: 'int', def: '30' },
-      { key: 'GrowthTaskFirstCanvas', kind: 'int', def: '50' },
-      { key: 'GrowthTaskFirstVideo', kind: 'int', def: '50' },
-      { key: 'GrowthTaskFirstWork', kind: 'int', def: '100' },
-      { key: 'GrowthTaskFirstInvite', kind: 'int', def: '100' },
-      { key: 'GrowthTaskBindWeChat', kind: 'int', def: '20' },
-      { key: 'GrowthTaskValidDays', kind: 'int', def: '30' },
+      { key: 'GrowthSignupPoints', kind: 'int' },
+      { key: 'GrowthSignupValidDays', kind: 'int' },
+      { key: 'GrowthTaskFirstCanvas', kind: 'int' },
+      { key: 'GrowthTaskFirstVideo', kind: 'int' },
+      { key: 'GrowthTaskFirstWork', kind: 'int' },
+      { key: 'GrowthTaskFirstInvite', kind: 'int' },
+      { key: 'GrowthTaskValidDays', kind: 'int' },
     ],
   },
   {
     id: 'checkin',
     fields: [
-      { key: 'GrowthCheckinPoints', kind: 'int', def: '10' },
-      { key: 'GrowthCheckinValidDays', kind: 'int', def: '7' },
-      { key: 'GrowthCheckinStreakBonus', kind: 'int', def: '50' },
-      { key: 'GrowthCheckinMonthBonus', kind: 'int', def: '200' },
-      { key: 'GrowthCheckinMemberMultiplier', kind: 'int', def: '2' },
+      { key: 'GrowthCheckinPoints', kind: 'int' },
+      { key: 'GrowthCheckinValidDays', kind: 'int' },
+      { key: 'GrowthCheckinStreakBonus', kind: 'int' },
+      { key: 'GrowthCheckinMonthBonus', kind: 'int' },
+      { key: 'GrowthCheckinMemberMultiplier', kind: 'int' },
     ],
   },
   {
     id: 'invite',
     fields: [
-      { key: 'GrowthInviteInviteePoints', kind: 'int', def: '100' },
-      { key: 'GrowthInviteInviterPoints', kind: 'int', def: '100' },
-      { key: 'GrowthInviteValidDays', kind: 'int', def: '30' },
-      { key: 'GrowthInviteRechargeRate', kind: 'rate', def: '0.10' },
-      { key: 'GrowthInviteRechargeCap', kind: 'int', def: '2000' },
-      { key: 'GrowthInviteDailyIpLimit', kind: 'int', def: '3' },
-      { key: 'GrowthSignupDailyIpLimit', kind: 'int', def: '10' },
-      { key: 'GrowthInviteBaseUrl', kind: 'text', def: '', placeholder: 'https://studio.example.com' },
+      { key: 'GrowthInviteInviteePoints', kind: 'int' },
+      { key: 'GrowthInviteInviterPoints', kind: 'int' },
+      { key: 'GrowthInviteValidDays', kind: 'int' },
+      { key: 'GrowthInviteRechargeRate', kind: 'rate' },
+      { key: 'GrowthInviteRechargeCap', kind: 'int' },
+      { key: 'GrowthInviteDailyIpLimit', kind: 'int' },
+      { key: 'GrowthSignupDailyIpLimit', kind: 'int' },
+      { key: 'GrowthInviteBaseUrl', kind: 'text', placeholder: 'https://studio.example.com' },
     ],
   },
   {
     id: 'bonus',
     fields: [
-      { key: 'GrowthBonusDefaultRechargeRate', kind: 'rate', def: '0.20' },
-      { key: 'GrowthBonusDefaultCapPoints', kind: 'int', def: '2000' },
-      { key: 'GrowthBonusDefaultValidDays', kind: 'int', def: '30' },
+      { key: 'GrowthBonusDefaultRechargeRate', kind: 'rate' },
+      { key: 'GrowthBonusDefaultCapPoints', kind: 'int' },
+      { key: 'GrowthBonusDefaultValidDays', kind: 'int' },
+      { key: 'GrowthBonusPointsValidDays', kind: 'int' },
     ],
   },
   {
     id: 'promo',
     fields: [
-      { key: 'GrowthPromoBannerEnabled', kind: 'bool', def: 'false' },
-      { key: 'GrowthPromoBannerLink', kind: 'text', def: '/pricing', placeholder: '/pricing' },
-      { key: 'GrowthNewModelPromoRate', kind: 'rate', def: '0.5' },
-      { key: 'GrowthNewModelPromoDays', kind: 'int', def: '7' },
-      { key: 'GrowthNewModelPromoLabel', kind: 'text', def: '首发 5 折' },
+      { key: 'GrowthPromoBannerEnabled', kind: 'bool' },
+      { key: 'GrowthPromoBannerLink', kind: 'text' },
+      { key: 'GrowthNewModelPromoRate', kind: 'rate' },
+      { key: 'GrowthNewModelPromoDays', kind: 'int' },
+      { key: 'GrowthNewModelPromoLabel', kind: 'text' },
     ],
   },
   {
     id: 'points',
     fields: [
-      { key: 'GrowthPointsPerYuan', kind: 'int', def: '20' },
+      { key: 'GrowthPointsPerYuan', kind: 'int' },
     ],
   },
   {
     id: 'creator',
     fields: [
-      { key: 'GrowthSkillAuthorShare', kind: 'rate', def: '0.20' },
-      { key: 'GrowthShareOpenPoints', kind: 'int', def: '5' },
-      { key: 'GrowthShareDailyCap', kind: 'int', def: '50' },
-      { key: 'GrowthShareValidDays', kind: 'int', def: '30' },
-      { key: 'GrowthWorkClonePoints', kind: 'int', def: '10' },
-      { key: 'GrowthWorkCloneDailyCap', kind: 'int', def: '100' },
-      { key: 'GrowthWorkCloneValidDays', kind: 'int', def: '30' },
-      { key: 'GrowthUgcPoints30', kind: 'int', def: '100' },
-      { key: 'GrowthUgcPoints60', kind: 'int', def: '300' },
-      { key: 'GrowthUgcPoints120', kind: 'int', def: '500' },
-      { key: 'GrowthUgcViralLikes', kind: 'int', def: '1000' },
-      { key: 'GrowthUgcMonthlyCap', kind: 'int', def: '3000' },
-      { key: 'GrowthUgcMonthlyEntries', kind: 'int', def: '20' },
-      { key: 'GrowthUgcValidDays', kind: 'int', def: '30' },
-      { key: 'ComposeWatermarkEnabled', kind: 'bool', def: 'true' },
-      { key: 'ComposePlanPrompt', kind: 'long', def: '' },
-      { key: 'ComposePlanModel', kind: 'model', def: '', modelType: 'text' },
-      { key: 'VisionTextModel', kind: 'model', def: '', modelType: 'text' },
-      { key: 'TranscribeModel', kind: 'model', def: '', ability: 'transcribe' },
-      { key: 'MediaStoryboardModel', kind: 'model', def: '', modelType: 'text' },
-      { key: 'ComposeImageModel', kind: 'model', def: '', modelType: 'image' },
-      { key: 'RemoveBgModel', kind: 'model', def: '', modelType: 'image', imageRefs: true },
-      { key: 'ComposeVideoModel', kind: 'model', def: '', modelType: 'video' },
-      { key: 'ComposeAudioModel', kind: 'model', def: '', modelType: 'audio' },
+      { key: 'GrowthSkillAuthorShare', kind: 'rate' },
+      { key: 'GrowthShareOpenPoints', kind: 'int' },
+      { key: 'GrowthShareDailyCap', kind: 'int' },
+      { key: 'GrowthShareValidDays', kind: 'int' },
+      { key: 'GrowthWorkClonePoints', kind: 'int' },
+      { key: 'GrowthWorkCloneDailyCap', kind: 'int' },
+      { key: 'GrowthWorkCloneValidDays', kind: 'int' },
+      { key: 'GrowthUgcPoints30', kind: 'int' },
+      { key: 'GrowthUgcPoints60', kind: 'int' },
+      { key: 'GrowthUgcPoints120', kind: 'int' },
+      { key: 'GrowthUgcViralLikes', kind: 'int' },
+      { key: 'GrowthUgcMonthlyCap', kind: 'int' },
+      { key: 'GrowthUgcMonthlyEntries', kind: 'int' },
+      { key: 'GrowthUgcValidDays', kind: 'int' },
+      { key: 'ComposeWatermarkEnabled', kind: 'bool' },
+      { key: 'ComposePlanPrompt', kind: 'long' },
+      { key: 'ComposePlanModel', kind: 'model', modelType: 'text' },
+      { key: 'VisionTextModel', kind: 'model', modelType: 'text' },
+      { key: 'TranscribeModel', kind: 'model', ability: 'transcribe' },
+      { key: 'MediaStoryboardModel', kind: 'model', modelType: 'text' },
+      { key: 'ComposeImageModel', kind: 'model', modelType: 'image' },
+      { key: 'RemoveBgModel', kind: 'model', modelType: 'image', imageRefs: true },
+      { key: 'ComposeVideoModel', kind: 'model', modelType: 'video' },
+      { key: 'ComposeAudioModel', kind: 'model', modelType: 'audio' },
     ],
   },
   {
     id: 'lifecycle',
     fields: [
-      { key: 'GrowthLifecycleEnabled', kind: 'bool', def: 'false' },
-      { key: 'GrowthPartnerRebateRate', kind: 'rate', def: '0.15' },
-      { key: 'GrowthPartnerRebateMonths', kind: 'int', def: '12' },
-      { key: 'GrowthRecallInactiveDays', kind: 'int', def: '30' },
-      { key: 'GrowthRecallPoints', kind: 'int', def: '100' },
-      { key: 'GrowthRecallValidDays', kind: 'int', def: '30' },
-      { key: 'GrowthRecallMemberDays', kind: 'int', def: '3' },
-      { key: 'GrowthRenewRemindDays', kind: 'int', def: '7' },
-      { key: 'GrowthPointsExpireRemindDays', kind: 'int', def: '3' },
-      { key: 'GrowthMemberDayOfMonth', kind: 'int', def: '11' },
-      { key: 'GrowthMemberDayPackDiscount', kind: 'rate', def: '0.8' },
+      { key: 'GrowthLifecycleEnabled', kind: 'bool' },
+      { key: 'GrowthPartnerRebateRate', kind: 'rate' },
+      { key: 'GrowthPartnerRebateMonths', kind: 'int' },
+      { key: 'GrowthRecallInactiveDays', kind: 'int' },
+      { key: 'GrowthRecallPoints', kind: 'int' },
+      { key: 'GrowthRecallValidDays', kind: 'int' },
+      { key: 'GrowthRecallMemberDays', kind: 'int' },
+      { key: 'GrowthRenewRemindDays', kind: 'int' },
+      { key: 'GrowthPointsExpireRemindDays', kind: 'int' },
+      { key: 'GrowthMemberDayOfMonth', kind: 'int' },
+      { key: 'GrowthMemberDayPackDiscount', kind: 'rate' },
     ],
   },
 ]
@@ -153,6 +152,7 @@ const { t } = useI18n()
 const { notify } = useNotifyToast()
 
 const loading = ref(true)
+const defaults = ref<Record<string, string>>({})
 const prices = ref<PricedModel[]>([])
 const form = reactive<Record<string, string | boolean>>({})
 const errors = reactive<Record<string, string>>({})
@@ -170,7 +170,7 @@ let snapshot: { key: string, value: unknown }[] = []
 
 for (const section of SECTIONS) {
   for (const field of section.fields)
-    form[field.key] = field.kind === 'bool' ? field.def === 'true' : ''
+    form[field.key] = field.kind === 'bool' ? defaults.value[field.key] === 'true' : ''
 }
 
 function readValue(map: Record<string, any>, field: GrowthField): string | boolean {
@@ -178,7 +178,7 @@ function readValue(map: Record<string, any>, field: GrowthField): string | boole
   if (field.kind === 'bool') {
     // 缺省 / 空值取字段默认（ComposeWatermarkEnabled 后端语义为空值视为开）
     if (raw == null || raw === '')
-      return field.def === 'true'
+      return defaults.value[field.key] === 'true'
     return raw === true || raw === 'true' || raw === 1 || raw === '1'
   }
   if (raw == null)
@@ -198,13 +198,15 @@ function applySettings(map: Record<string, any>) {
 }
 
 function hasAbility(row: PricedModel, ability: string) {
+  if (ability === 'transcribe' && (row.type !== 'audio' || /tts|realtime|text-to-speech/i.test(row.model)))
+    return false
   const declared = row.abilities.split(',').map(part => part.trim().toLowerCase()).filter(Boolean)
   if (declared.includes(ability))
     return true
   if (ability !== 'transcribe')
     return false
   const name = row.model.toLowerCase()
-  return name.includes('transcribe') || name.includes('whisper')
+  return /transcribe|whisper|-asr|^asr-/.test(name)
 }
 
 const MODEL_AUTO = '__auto__'
@@ -297,6 +299,7 @@ async function refresh(opts?: { silent?: boolean }) {
       notify((raw as any)?.message ?? t('system.loadFail'), 'error')
       return
     }
+    defaults.value = raw?.data?.growth_defaults ?? raw?.growth_defaults ?? {}
     applySettings(map)
   }
   catch {
@@ -335,7 +338,12 @@ function fieldHelp(field: GrowthField) {
   // 某个模型在网关坏掉时运营可以直接改这里换默认
   if (DEFAULT_MODEL_KEYS.has(field.key))
     return t('system.growthDefaultModelHint')
-  return t('system.growthDefaultHint', { value: field.def })
+  const value = defaults.value[field.key]
+  return value ? t('system.growthDefaultHint', { value }) : ''
+}
+
+function requiresPositiveValue(key: string) {
+  return key === 'GrowthPointsPerYuan' || (key.endsWith('ValidDays') && key !== 'GrowthBonusDefaultValidDays')
 }
 
 function validateSection(section: GrowthSection) {
@@ -350,8 +358,8 @@ function validateSection(section: GrowthSection) {
       continue
     if (field.kind === 'int') {
       const n = Number(text)
-      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
-        errors[field.key] = t('system.growthIntInvalid')
+      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n) || (requiresPositiveValue(field.key) && n === 0)) {
+        errors[field.key] = n === 0 ? t('system.growthPositiveInvalid') : t('system.growthIntInvalid')
         ok = false
       }
     }
@@ -462,18 +470,18 @@ function toggleBool(key: string) {
               v-else-if="field.kind === 'text'"
               :model-value="String(form[field.key] ?? '')"
               class="w-full"
-              :placeholder="field.key === 'GrowthNewModelPromoLabel' ? t('modelPrice.promoLabelPh') : (field.placeholder ?? field.def)"
+              :placeholder="field.placeholder ?? defaults[field.key]"
               @update:model-value="form[field.key] = String($event ?? '')"
             />
             <UInput
               v-else
               :model-value="String(form[field.key] ?? '')"
               type="number"
-              min="0"
+              :min="requiresPositiveValue(field.key) ? 1 : 0"
               :max="field.kind === 'rate' ? 1 : undefined"
               :step="field.kind === 'rate' ? 0.01 : 1"
               class="w-full"
-              :placeholder="field.def"
+              :placeholder="defaults[field.key]"
               @update:model-value="form[field.key] = String($event ?? '')"
             />
           </UFormField>

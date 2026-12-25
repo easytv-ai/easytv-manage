@@ -128,10 +128,10 @@ const form = reactive({
   partnerName: '',
   partnerUserId: '',
   bonusPoints: '',
-  bonusValidDays: '30',
+  bonusValidDays: '',
   firstRechargeRate: '',
   firstRechargeCapPoints: '',
-  rewardValidDays: '30',
+  rewardValidDays: '',
   memberDays: '',
   planCode: '',
   maxClaims: '',
@@ -146,24 +146,51 @@ const batchCodes = ref<string[]>([])
 function resetForm() {
   Object.assign(form, {
     code: '', prefix: '', count: '20', kind: 2, partnerName: '', partnerUserId: '',
-    bonusPoints: '', bonusValidDays: '30', firstRechargeRate: '', firstRechargeCapPoints: '', rewardValidDays: '30',
+    bonusPoints: '', bonusValidDays: '', firstRechargeRate: '', firstRechargeCapPoints: '', rewardValidDays: '',
     memberDays: '', planCode: '', maxClaims: '', startsAt: '', expiresAt: '', status: true, remark: '',
   })
   Object.assign(errors, { code: '', prefix: '', count: '', rate: '', benefit: '', range: '' })
   batchCodes.value = []
 }
 
-function openCreate() {
-  resetForm()
-  formMode.value = 'create'
-  editing.value = null
-  formOpen.value = true
-}
-function openBatch() {
-  resetForm()
-  formMode.value = 'batch'
-  editing.value = null
-  formOpen.value = true
+const loadingDefaults = ref(false)
+const defaultRate = ref('')
+const manualRate = ref(false)
+
+// 未手填时，只在新建首充码时自动开启首充奖励，编辑不改动原权益。
+watch(() => form.kind, (kind) => {
+  if (formOpen.value && formMode.value !== 'edit' && !manualRate.value)
+    form.firstRechargeRate = kind === 1 ? defaultRate.value : ''
+}, { flush: 'sync' })
+
+async function openNew(mode: 'create' | 'batch') {
+  if (loadingDefaults.value)
+    return
+  loadingDefaults.value = true
+  try {
+    const res = await adminBonusCodeApi.defaults()
+    const d = res?.data
+    if (!isOk(res) || !d || ![d.bonus_valid_days, d.first_recharge_rate, d.first_recharge_cap_points, d.reward_valid_days].every(Number.isFinite))
+      throw new Error()
+    if (formOpen.value)
+      return
+    resetForm()
+    form.bonusValidDays = String(d.bonus_valid_days)
+    defaultRate.value = String(d.first_recharge_rate)
+    manualRate.value = false
+    form.firstRechargeRate = form.kind === 1 ? defaultRate.value : ''
+    form.firstRechargeCapPoints = String(d.first_recharge_cap_points)
+    form.rewardValidDays = String(d.reward_valid_days)
+    formMode.value = mode
+    editing.value = null
+    formOpen.value = true
+  }
+  catch {
+    notify(t('bonusCode.loadFail'), 'error')
+  }
+  finally {
+    loadingDefaults.value = false
+  }
 }
 function openEdit(item: BonusCodeItem) {
   resetForm()
@@ -175,10 +202,10 @@ function openEdit(item: BonusCodeItem) {
     partnerName: item.partner_name,
     partnerUserId: item.partner_user_id ? String(item.partner_user_id) : '',
     bonusPoints: item.bonus_points ? String(item.bonus_points) : '',
-    bonusValidDays: String(item.bonus_valid_days || 30),
+    bonusValidDays: String(item.bonus_valid_days ?? ''),
     firstRechargeRate: item.first_recharge_rate ? String(item.first_recharge_rate) : '',
     firstRechargeCapPoints: item.first_recharge_cap_points ? String(item.first_recharge_cap_points) : '',
-    rewardValidDays: String(item.reward_valid_days ?? 30),
+    rewardValidDays: String(item.reward_valid_days ?? ''),
     memberDays: item.member_days ? String(item.member_days) : '',
     planCode: item.plan_code,
     maxClaims: item.max_claims ? String(item.max_claims) : '',
@@ -224,7 +251,7 @@ function buildPayload(): BonusCodePayload {
     partner_name: form.partnerName.trim(),
     partner_user_id: int(form.partnerUserId),
     bonus_points: int(form.bonusPoints),
-    bonus_valid_days: int(form.bonusValidDays) || 30,
+    bonus_valid_days: int(form.bonusValidDays),
     first_recharge_rate: Number(form.firstRechargeRate) || 0,
     first_recharge_cap_points: int(form.firstRechargeCapPoints),
     reward_valid_days: int(form.rewardValidDays),
@@ -376,8 +403,8 @@ const money = (v: number) => `¥${(Number(v) || 0).toLocaleString('zh-CN', { min
         <UButton type="button" variant="outline" icon="i-lucide-download" :loading="exporting" :disabled="!selected.length" @click="exportSelected">
           {{ t('bonusCode.export') }}{{ selected.length ? ` (${selected.length})` : '' }}
         </UButton>
-        <UButton type="button" variant="outline" icon="i-lucide-layers" @click="openBatch">{{ t('bonusCode.batch') }}</UButton>
-        <UButton type="button" icon="i-lucide-plus" @click="openCreate">{{ t('bonusCode.create') }}</UButton>
+        <UButton type="button" variant="outline" icon="i-lucide-layers" :disabled="loadingDefaults" @click="openNew('batch')">{{ t('bonusCode.batch') }}</UButton>
+        <UButton type="button" icon="i-lucide-plus" :disabled="loadingDefaults" @click="openNew('create')">{{ t('bonusCode.create') }}</UButton>
       </template>
     </ManagePageHeader>
 
@@ -509,7 +536,7 @@ const money = (v: number) => `¥${(Number(v) || 0).toLocaleString('zh-CN', { min
                 <UInput v-model="form.bonusPoints" type="number" min="0" class="w-full" placeholder="0" />
               </UFormField>
               <UFormField :label="t('bonusCode.bonusValidDays')">
-                <UInput v-model="form.bonusValidDays" type="number" min="1" class="w-full" placeholder="30" />
+                <UInput v-model="form.bonusValidDays" type="number" min="1" class="w-full" />
               </UFormField>
             </div>
           </div>
@@ -518,13 +545,13 @@ const money = (v: number) => `¥${(Number(v) || 0).toLocaleString('zh-CN', { min
             <p class="mb-3 text-sm font-medium">{{ t('bonusCode.groupRecharge') }}</p>
             <div class="grid gap-4 sm:grid-cols-3">
               <UFormField :label="t('bonusCode.firstRechargeRate')" :help="t('bonusCode.firstRechargeRateHelp')" :error="errors.rate || undefined">
-                <UInput v-model="form.firstRechargeRate" type="number" min="0" max="5" step="0.01" class="w-full" placeholder="0.2" />
+                <UInput v-model="form.firstRechargeRate" type="number" min="0" max="5" step="0.01" class="w-full" @update:model-value="manualRate = true" />
               </UFormField>
               <UFormField :label="t('bonusCode.firstRechargeCap')" :help="t('bonusCode.zeroUnlimited')">
-                <UInput v-model="form.firstRechargeCapPoints" type="number" min="0" class="w-full" placeholder="2000" />
+                <UInput v-model="form.firstRechargeCapPoints" type="number" min="0" class="w-full" />
               </UFormField>
               <UFormField :label="t('bonusCode.rewardValidDays')" :help="t('bonusCode.zeroNoExpiry')">
-                <UInput v-model="form.rewardValidDays" type="number" min="0" class="w-full" placeholder="30" />
+                <UInput v-model="form.rewardValidDays" type="number" min="0" class="w-full" />
               </UFormField>
             </div>
           </div>

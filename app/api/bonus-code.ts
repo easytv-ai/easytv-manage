@@ -54,6 +54,9 @@ export interface BonusCodeStats {
 }
 
 export const adminBonusCodeApi = {
+  defaults() {
+    return http.get('/admin/bonus-code/defaults')
+  },
   /** GET /admin/bonus-code?kind&status&partner&partner_user_id&keyword&page&page_size → { items, total } */
   list(query: Record<string, unknown> = {}) {
     return http.get('/admin/bonus-code', query)

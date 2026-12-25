@@ -133,8 +133,10 @@ export type ModelPricePayload = {
   model?: string
   type?: 'text' | 'image' | 'video' | 'audio'
   label?: string
-  unit?: 'second' | 'image' | 'call'
+  unit?: 'second' | 'image' | 'call' | 'million_chars' | 'million_seconds' | 'million_tokens'
   points_per_unit?: number
+  free_enabled?: boolean
+  daily_free_quota?: number
   auto_price?: boolean
   auto_params?: boolean
   member_points_per_unit?: number

@@ -63,6 +63,9 @@ const typeLabel = computed<Record<GatewayModelType, string>>(() => ({
   audio: t('common.voice'),
 }))
 const unitLabel = computed<Record<string, string>>(() => ({
+  million_tokens: t('tokenBilling.unit'),
+  million_chars: t('common.unitMillionChars'),
+  million_seconds: t('common.unitMillionSeconds'),
   second: t('common.unitSecondShort'),
   image: t('common.unitImageShort'),
   call: t('common.unitCallShort'),
@@ -343,7 +346,7 @@ onMounted(async () => {
                     :key="item.model"
                     :model-value="picked.has(item.model)"
                     :label="item.label || item.model"
-                    :description="t('setup.pointsPerUnit', { points: item.suggestPoints, unit: unitLabel[item.unit] || item.unit })"
+                    :description="item.unit === 'million_tokens' ? t('tokenBilling.cap', { n: item.suggestPoints }) : t('setup.pointsPerUnit', { points: item.suggestPoints, unit: unitLabel[item.unit] || item.unit })"
                     @update:model-value="togglePick(item.model, $event === true)"
                   />
                 </div>

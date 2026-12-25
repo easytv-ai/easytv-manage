@@ -46,6 +46,8 @@ function loadView(name, user, http, route) {
     return modules[id] = exports
   }
   Object.assign(imports, load('~/composables/useAdminAccess'), load('~/composables/useListReadyState'), load('~/composables/useRowSelection'))
+  if (name === 'pages/model-price/index')
+    Object.assign(imports, load('~/composables/useGatewayModels'))
   return { view: load('~/' + name + '.vue').default, modal: load('~/components/ManageConfirmModal.vue').default }
 }
 
@@ -60,6 +62,7 @@ function remove(child) {
 }
 
 const renderer = Vue.createRenderer({
+  querySelector: () => node('teleport'),
   createElement: tag => node(tag), createText: text => node('#text', text), createComment: () => node('#comment'),
   parentNode: child => child.parent, nextSibling: child => child.parent.children[child.parent.children.indexOf(child) + 1],
   patchProp(el, key, _prev, value) {
@@ -101,8 +104,8 @@ export async function mount(t, name, respond, role = 10, props = {}, query = {})
   }, props)
   app.component('ManageConfirmModal', modal)
   for (const tag of ['ManagePageHeader', 'ManageFilterBar', 'ManageFilterField', 'ManageSelect', 'ConsoleTablePagination',
-    'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber', 'SettingsSectionCard',
-    'UCard', 'UTextarea', 'UFileUpload', 'UButton', 'UTabs', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
+    'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber', 'USelectMenu', 'SettingsSectionCard',
+    'UCard', 'UTooltip', 'UTextarea', 'UFileUpload', 'UButton', 'UTabs', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
     app.component(tag, {
       inheritAttrs: false,
       setup: (_, { attrs, slots }) => () => Vue.h(tag, { ...attrs },

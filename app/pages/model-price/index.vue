@@ -80,8 +80,11 @@ type PriceRow = {
   model: string
   type: 'text' | 'image' | 'video' | 'audio'
   label: string
-  unit: 'second' | 'image' | 'call'
+  unit: 'second' | 'image' | 'call' | 'million_chars' | 'million_seconds' | 'million_tokens'
+  tokenPricing?: string
   pointsPerUnit: number
+  freeEnabled: boolean
+  dailyFreeQuota: number
   autoPrice: boolean | null
   autoParams: boolean
   memberPointsPerUnit: number
@@ -115,6 +118,9 @@ const TYPE_LABEL = computed<Record<string, string>>(() => ({
   audio: t('common.voice'),
 }))
 const UNIT_LABEL = computed<Record<string, string>>(() => ({
+  million_tokens: t('tokenBilling.unit'),
+  million_chars: t('common.unitMillionChars'),
+  million_seconds: t('common.unitMillionSeconds'),
   second: t('common.unitSecondShort'),
   image: t('common.unitImageShort'),
   call: t('common.unitCallShort'),
@@ -126,6 +132,11 @@ const typeItems = computed(() => [
   { label: t('common.voice'), value: 'audio' },
 ])
 const unitItems = computed(() => [
+  ...(['audio', 'text'].includes(form.type) && (form.unit === 'million_tokens' || formGatewayModel.value?.tokenPricing) ? [{ label: t('tokenBilling.unit'), value: 'million_tokens' }] : []),
+  ...(form.type === 'audio' ? [
+    { label: t('common.unitMillionChars'), value: 'million_chars' },
+    { label: t('common.unitMillionSeconds'), value: 'million_seconds' },
+  ] : []),
   { label: t('common.unitSecond'), value: 'second' },
   { label: t('common.unitImage'), value: 'image' },
   { label: t('common.unitCall'), value: 'call' },
@@ -161,6 +172,8 @@ const form = reactive({
   label: '',
   unit: 'second' as PriceRow['unit'],
   pointsPerUnit: '',
+  freeEnabled: false,
+  dailyFreeQuota: '',
   autoPrice: false,
   autoParams: false,
   memberPointsPerUnit: '',
@@ -174,11 +187,13 @@ const form = reactive({
   imageInput: 'auto',
   abilities: [] as string[],
 })
-const errors = reactive({ model: '', pointsPerUnit: '', promoPointsPerUnit: '', promoEndsAt: '' })
+const errors = reactive({ model: '', pointsPerUnit: '', dailyFreeQuota: '', promoPointsPerUnit: '', promoEndsAt: '' })
 // USelect 不接受空串作选项值，「按模型名推断」用 auto 占位，提交时换回空串
 // 媒体工具能力标签（API.md 23.1 白名单；顺序与后端 AllAbilities 一致）：打了标签的模型才会点亮画布上对应的按钮
 const ABILITY_KEYS = ['upscale', 'remove_subtitle', 'vocal_separation', 'bgm_separation', 'matting', 'subject_remove', 'subject_modify', 'subject_replace', 'motion_capture', 'depth_extract', 'native_audio', 'video_reference', 'transcribe'] as const
-const abilityItems = computed(() => ABILITY_KEYS.map(key => ({ value: key, label: t(`modelPrice.ability.${key}`) })))
+const abilityItems = computed(() => ABILITY_KEYS
+  .filter(key => key !== 'transcribe' || (form.type === 'audio' && form.unit !== 'million_chars' && !/tts|realtime|text-to-speech/i.test(form.model)))
+  .map(key => ({ value: key, label: t(`modelPrice.ability.${key}`) })))
 function splitAbilities(raw: string): string[] {
   return String(raw || '').split(',').map(v => v.trim().toLowerCase()).filter(v => (ABILITY_KEYS as readonly string[]).includes(v))
 }
@@ -442,7 +457,10 @@ function toRow(item: any, availableSet: Set<string>): PriceRow {
     type: item.type,
     label: item.label || '',
     unit: item.unit || 'call',
+    tokenPricing: item.token_pricing,
     pointsPerUnit: Number(item.points_per_unit) || 0,
+    freeEnabled: item.free_enabled === true,
+    dailyFreeQuota: Number(item.daily_free_quota) || 0,
     autoPrice: item.auto_price ?? null,
     autoParams: item.auto_params === true,
     memberPointsPerUnit: Number(item.member_points_per_unit) || 0,
@@ -594,7 +612,7 @@ function defaultUnit(type: PriceRow['type']): PriceRow['unit'] {
 watch(() => form.type, (type) => {
   if (!editing.value)
     form.unit = defaultUnit(type)
-})
+}, { flush: 'sync' })
 
 function openCreate(preset?: GatewayModel) {
   editing.value = null
@@ -605,7 +623,9 @@ function openCreate(preset?: GatewayModel) {
     label: preset?.label ?? '',
     unit: preset?.unit || defaultUnit(type),
     pointsPerUnit: preset?.suggestPoints ? String(preset.suggestPoints) : '',
-    autoPrice: false,
+    freeEnabled: false,
+    dailyFreeQuota: '',
+    autoPrice: preset?.unit === 'million_tokens',
     autoParams: false,
     memberPointsPerUnit: '',
     promoPointsPerUnit: '',
@@ -618,7 +638,7 @@ function openCreate(preset?: GatewayModel) {
     promoStartsAt: '',
     promoEndsAt: '',
   })
-  Object.assign(errors, { model: '', pointsPerUnit: '', promoPointsPerUnit: '', promoEndsAt: '' })
+  Object.assign(errors, { model: '', pointsPerUnit: '', dailyFreeQuota: '', promoPointsPerUnit: '', promoEndsAt: '' })
   formOpen.value = true
 }
 
@@ -628,6 +648,8 @@ function onPickModel(value: string) {
   if (m) {
     form.type = m.type
     form.unit = m.unit
+    if (m.unit === 'million_tokens')
+      form.autoPrice = true
     // 不预填展示名：网关只有 description，不是运营要的短名
     if (!form.pointsPerUnit && m.suggestPoints)
       form.pointsPerUnit = String(m.suggestPoints)
@@ -642,12 +664,16 @@ const formSuggestPoints = computed(() => {
   if (!model)
     return null
   const m = gatewayModels.value.find(item => item.model === model)
-  return m ? m.suggestPoints : null
+  return m?.suggestPoints || null
 })
 
 function applySuggest() {
   if (formSuggestPoints.value == null)
     return
+  if (formGatewayModel.value)
+    form.unit = formGatewayModel.value.unit
+  if (form.unit === 'million_tokens')
+    form.autoPrice = true
   form.pointsPerUnit = String(formSuggestPoints.value)
 }
 
@@ -779,6 +805,8 @@ async function openEdit(row: PriceRow) {
     label: item.label,
     unit: item.unit,
     pointsPerUnit: String(item.pointsPerUnit),
+    freeEnabled: item.freeEnabled,
+    dailyFreeQuota: item.dailyFreeQuota ? String(item.dailyFreeQuota) : '',
     autoPrice: item.autoPrice === true,
     autoParams: item.autoParams,
     memberPointsPerUnit: item.memberPointsPerUnit ? String(item.memberPointsPerUnit) : '',
@@ -788,18 +816,70 @@ async function openEdit(row: PriceRow) {
     resolutions: item.resolutions || '',
     frameMatch: item.frameMatch === 1,
     imageInput: item.imageInput || 'auto',
-    abilities: splitAbilities(item.abilities),
+    abilities: splitAbilities(item.abilities).filter(key => key !== 'transcribe' || (item.type === 'audio' && item.unit !== 'million_chars' && !/tts|realtime|text-to-speech/i.test(item.model))),
     promoStartsAt: tsToLocalInput(item.promoStartsAt),
     promoEndsAt: tsToLocalInput(item.promoEndsAt),
   })
-  Object.assign(errors, { model: '', pointsPerUnit: '', promoPointsPerUnit: '', promoEndsAt: '' })
+  Object.assign(errors, { model: '', pointsPerUnit: '', dailyFreeQuota: '', promoPointsPerUnit: '', promoEndsAt: '' })
   formOpen.value = true
+}
+
+watch(() => form.autoPrice, (auto) => {
+  if (!formOpen.value)
+    return
+  if (!auto && form.unit === 'million_tokens') {
+    const original = editing.value?.unit !== 'million_tokens' ? editing.value : null
+    form.memberPointsPerUnit = original?.memberPointsPerUnit ? String(original.memberPointsPerUnit) : ''
+    form.promoPointsPerUnit = original?.promoPointsPerUnit ? String(original.promoPointsPerUnit) : ''
+    form.unit = original?.unit || 'call'
+    form.pointsPerUnit = original ? String(original.pointsPerUnit) : ''
+  }
+  else if (auto && formGatewayModel.value?.unit === 'million_tokens') {
+    applySuggest()
+  }
+  else if (auto && editing.value?.unit === 'million_tokens') {
+    form.unit = 'million_tokens'
+  }
+}, { flush: 'sync' })
+
+watch(() => form.unit, (unit) => {
+  if (formOpen.value && unit === 'million_tokens') {
+    form.autoPrice = true
+    const original = editing.value?.unit === unit ? editing.value : null
+    form.memberPointsPerUnit = original?.memberPointsPerUnit ? String(original.memberPointsPerUnit) : ''
+    form.promoPointsPerUnit = original?.promoPointsPerUnit ? String(original.promoPointsPerUnit) : ''
+    if (formGatewayModel.value?.unit === unit)
+      form.pointsPerUnit = String(formGatewayModel.value.suggestPoints)
+    else if (editing.value?.unit === unit)
+      form.pointsPerUnit = String(editing.value.pointsPerUnit)
+  }
+}, { flush: 'sync' })
+
+function freeUnit(type: string, model: string, abilities: string[]) {
+  if (type === 'text')
+    return 'calls'
+  if (type !== 'audio' || /realtime/i.test(model))
+    return ''
+  return !/tts|text-to-speech/i.test(model) && (abilities.includes('transcribe') || /transcribe|whisper|-asr|^asr-/i.test(model)) ? 'seconds' : 'characters'
+}
+const quotaUnit = computed(() => freeUnit(form.type, form.model, form.abilities))
+const quotaOn = computed(() => Boolean(quotaUnit.value && form.freeEnabled))
+
+function toggleFree(enabled: boolean) {
+  form.freeEnabled = enabled
+  errors.dailyFreeQuota = ''
+  if (enabled && !form.dailyFreeQuota)
+    form.dailyFreeQuota = quotaUnit.value === 'calls' ? '30' : quotaUnit.value === 'characters' ? '200' : '60'
 }
 
 function validate() {
   errors.model = form.model.trim() ? '' : t('modelPrice.modelRequired')
   const p = Number(form.pointsPerUnit)
-  errors.pointsPerUnit = Number.isInteger(p) && p >= 0 ? '' : t('modelPrice.promoInvalid')
+  errors.pointsPerUnit = String(form.pointsPerUnit ?? '').trim() && Number.isInteger(p) && p >= 0 ? '' : t('modelPrice.promoInvalid')
+  const quota = Number(form.dailyFreeQuota)
+  errors.dailyFreeQuota = quotaOn.value && (!Number.isInteger(quota) || quota < 1 || quota > 1_000_000_000) ? t('modelPrice.freeInvalid') : ''
+  if (quotaOn.value && p === 0)
+    errors.pointsPerUnit = t('modelPrice.freeNeedsPrice')
   // type=number 的输入框可能回传数字而不是字符串，统一转成字符串再判断
   const promoRaw = String(form.promoPointsPerUnit ?? '').trim()
   const promo = promoRaw === '' ? 0 : Number(promoRaw)
@@ -807,7 +887,7 @@ function validate() {
   const starts = localInputToTs(form.promoStartsAt, editing.value?.promoStartsAt)
   const ends = localInputToTs(form.promoEndsAt, editing.value?.promoEndsAt)
   errors.promoEndsAt = starts > 0 && ends > 0 && ends <= starts ? t('modelPrice.promoRangeInvalid') : ''
-  return !errors.model && !errors.pointsPerUnit && !errors.promoPointsPerUnit && !errors.promoEndsAt
+  return !errors.model && !errors.pointsPerUnit && !errors.dailyFreeQuota && !errors.promoPointsPerUnit && !errors.promoEndsAt
 }
 
 async function submit() {
@@ -819,7 +899,7 @@ async function submit() {
       model: form.model.trim(),
       type: form.type,
       label: form.label.trim(),
-      unit: form.unit,
+      ...(!editing.value || editing.value.unit !== form.unit ? { unit: form.unit } : {}),
       member_points_per_unit: Number(form.memberPointsPerUnit) || 0,
       promo_points_per_unit: Number(form.promoPointsPerUnit) || 0,
       promo_label: form.promoLabel.trim(),
@@ -830,6 +910,10 @@ async function submit() {
     }
     // 编辑期间网关可能已同步。只提交改过的参数，避免保存其他字段时回写旧值。
     const current = editing.value
+    if (!current || quotaOn.value !== current.freeEnabled)
+      payload.free_enabled = quotaOn.value
+    if (quotaOn.value && (!current || Number(form.dailyFreeQuota) !== current.dailyFreeQuota))
+      payload.daily_free_quota = Number(form.dailyFreeQuota)
     if (!current || form.autoParams !== current.autoParams)
       payload.auto_params = form.autoParams
     if (!current || form.durations.trim() !== current.durations)
@@ -838,7 +922,7 @@ async function submit() {
       payload.resolutions = form.resolutions.trim()
     if (!current || form.abilities.join(',') !== splitAbilities(current.abilities).join(','))
       payload.abilities = form.abilities.join(',')
-    if (!current || (!form.autoPrice && Number(form.pointsPerUnit) !== current.pointsPerUnit))
+    if (!current || current.unit !== form.unit || (!form.autoPrice && Number(form.pointsPerUnit) !== current.pointsPerUnit))
       payload.points_per_unit = Number(form.pointsPerUnit)
     if (!current || form.autoPrice !== (current.autoPrice === true) || payload.points_per_unit !== undefined)
       payload.auto_price = form.autoPrice
@@ -1305,16 +1389,23 @@ async function confirmImport() {
               <td class="w-[1%] whitespace-nowrap px-3 py-3">{{ TYPE_LABEL[item.type] }}</td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3">{{ UNIT_LABEL[item.unit] }}</td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">
-                {{ item.pointsPerUnit }} {{ t('modelPrice.points') }}
+                <TokenRates v-if="item.unit === 'million_tokens'" :raw="item.tokenPricing" :cap="item.pointsPerUnit" />
+                <template v-else>{{ item.pointsPerUnit }} {{ t('modelPrice.points') }}</template>
+                <div v-if="item.freeEnabled" class="mt-1">
+                  <UBadge color="success" variant="subtle" size="sm">
+                    {{ t('modelPrice.freeBadge', { n: item.dailyFreeQuota, unit: t('modelPrice.' + freeUnit(item.type, item.model, splitAbilities(item.abilities))) }) }}
+                  </UBadge>
+                </div>
                 <div class="mt-0.5 text-xs" :class="item.autoPrice ? 'text-primary' : 'text-zinc-500'">
                   {{ item.autoPrice == null ? t('modelPrice.pricePending') : item.autoPrice ? t('modelPrice.priceAuto') : t('modelPrice.priceManual') }}
                 </div>
               </td>
-              <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">{{ item.memberPointsPerUnit ? `${item.memberPointsPerUnit} ${t('modelPrice.points')}` : t('modelPrice.sameAsStd') }}</td>
+              <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums"><span v-if="item.unit === 'million_tokens' && item.memberPointsPerUnit">{{ t('tokenBilling.cap', { n: item.memberPointsPerUnit }) }}</span><template v-else>{{ item.memberPointsPerUnit ? `${item.memberPointsPerUnit} ${t('modelPrice.points')}` : t('modelPrice.sameAsStd') }}</template></td>
               <td class="w-[1%] whitespace-nowrap px-3 py-3 tabular-nums">
                 <span v-if="promoState(item) === 'none'" class="text-zinc-400">—</span>
                 <div v-else class="flex items-center gap-1.5">
-                  <span>{{ item.promoPointsPerUnit }} {{ t('modelPrice.points') }}</span>
+                  <span v-if="item.unit === 'million_tokens'">{{ t('tokenBilling.cap', { n: item.promoPointsPerUnit }) }}</span>
+                  <span v-else>{{ item.promoPointsPerUnit }} {{ t('modelPrice.points') }}</span>
                   <UBadge
                     :color="promoState(item) === 'active' ? 'error' : promoState(item) === 'scheduled' ? 'warning' : 'neutral'"
                     variant="subtle"
@@ -1508,8 +1599,8 @@ async function confirmImport() {
                       <p v-if="item.label && item.label !== item.model" class="mt-0.5 truncate text-xs text-zinc-400" :title="modelPickTip(item.label)">{{ item.label }}</p>
                     </td>
                     <td class="w-[1%] whitespace-nowrap px-3 py-2.5">{{ TYPE_LABEL[item.type] }}</td>
-                    <td class="w-[1%] whitespace-nowrap px-3 py-2.5 tabular-nums" :title="item.estimate || undefined">{{ fmtCost(item.priceYuan) }}</td>
-                    <td class="w-[1%] whitespace-nowrap px-3 py-2.5 tabular-nums">{{ item.suggestPoints || '—' }}</td>
+                    <td class="w-[1%] whitespace-nowrap px-3 py-2.5 tabular-nums" :title="item.estimate || undefined">{{ item.unit === 'million_tokens' ? UNIT_LABEL[item.unit] : fmtCost(item.priceYuan) }}</td>
+                    <td class="w-[1%] whitespace-nowrap px-3 py-2.5 tabular-nums"><TokenRates v-if="item.tokenPricing" :raw="item.tokenPricing" :cap="item.suggestPoints" /><template v-else>{{ item.suggestPoints || '—' }}</template></td>
                     <td class="sticky right-0 z-10 w-[1%] whitespace-nowrap bg-white px-3 py-2.5 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.16)] group-hover:bg-zinc-50 dark:bg-zinc-950 dark:group-hover:bg-zinc-900/60">
                       <div class="flex w-max flex-nowrap gap-1">
                         <UButton type="button" size="sm" variant="soft" @click.stop="openCreate(item)">{{ t('modelPrice.priceOne') }}</UButton>
@@ -1582,11 +1673,11 @@ async function confirmImport() {
               <ManageSelect v-model="form.type" :items="typeItems" value-key="value" :ui="modalSelectUi" class="w-full" />
             </UFormField>
             <UFormField :label="t('modelPrice.colUnit')" required>
-              <ManageSelect v-model="form.unit" :items="unitItems" value-key="value" :ui="modalSelectUi" class="w-full" />
+              <ManageSelect v-model="form.unit" :disabled="!!editing && form.autoPrice" :items="unitItems" value-key="value" :ui="modalSelectUi" class="w-full" />
             </UFormField>
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField :label="t('modelPrice.suggestPoints')">
+            <UFormField :label="t(formGatewayModel?.unit === 'million_tokens' ? 'tokenBilling.limit' : 'modelPrice.suggestPoints')">
               <div class="flex gap-2">
                 <UInput
                   :model-value="formSuggestPoints == null ? '' : String(formSuggestPoints)"
@@ -1607,10 +1698,27 @@ async function confirmImport() {
                 </UButton>
               </div>
             </UFormField>
-            <UFormField :label="t('modelPrice.stdPoints')" required :error="errors.pointsPerUnit || undefined">
-              <UInput v-model="form.pointsPerUnit" :disabled="!!editing && form.autoPrice" type="number" min="0" step="1" class="w-full" />
+            <UFormField :label="form.unit === 'million_tokens' ? t('tokenBilling.limit') : t('modelPrice.stdPoints')" required :error="errors.pointsPerUnit || undefined">
+              <UInput v-model="form.pointsPerUnit" :disabled="form.unit === 'million_tokens' || (!!editing && form.autoPrice)" type="number" min="0" step="1" class="w-full" />
             </UFormField>
           </div>
+          <section v-if="quotaUnit" class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            <USwitch
+              :model-value="form.freeEnabled"
+              :label="t('modelPrice.freeEnabled')"
+              :description="t('modelPrice.freeHelp')"
+              @update:model-value="toggleFree"
+            />
+            <UFormField
+              v-if="quotaOn"
+              :label="t('modelPrice.freeQuota', { unit: t('modelPrice.' + quotaUnit) })"
+              :error="errors.dailyFreeQuota || undefined"
+              :help="t('modelPrice.freeReset')"
+              required
+            >
+              <UInput v-model="form.dailyFreeQuota" class="w-full" type="number" min="1" max="1000000000" step="1" />
+            </UFormField>
+          </section>
           <USwitch
             v-model="form.autoPrice"
             :label="t('modelPrice.autoPrice')"
@@ -1621,10 +1729,17 @@ async function confirmImport() {
             :label="t('modelPrice.autoParams')"
             :description="t('modelPrice.autoParamsHint')"
           />
-          <UFormField :label="t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
+          <UFormField :label="form.unit === 'million_tokens' ? t('tokenBilling.memberCap') : t('modelPrice.memberPoints')" :help="t('modelPrice.memberHint')">
             <UInput v-model="form.memberPointsPerUnit" type="number" min="0" step="1" class="w-full" />
           </UFormField>
-          <div v-if="imageForm || videoForm || formGatewayModel?.warning || formGatewayModel?.billingExpr" class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
+          <TokenRates
+            v-if="form.unit === 'million_tokens'"
+            expanded
+            :raw="(editing?.unit === 'million_tokens' && editing.model === form.model ? editing.tokenPricing : formGatewayModel?.tokenPricing)"
+            :cap="Number(form.pointsPerUnit)"
+            class="rounded-lg border border-default bg-elevated/40 p-4"
+          />
+          <div v-if="imageForm || videoForm || formGatewayModel?.warning || (formGatewayModel?.billingExpr && form.unit !== 'million_tokens')" class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
             <p class="mb-1 text-sm font-medium text-zinc-900 dark:text-white">{{ t('modelPrice.factorsTitle') }}</p>
             <p class="mb-3 text-xs text-zinc-500">{{ t('modelPrice.factorsHint') }}</p>
             <div
@@ -1661,9 +1776,9 @@ async function confirmImport() {
           </div>
           <div class="rounded-lg border border-dashed border-zinc-200 p-4 dark:border-zinc-800">
             <p class="mb-3 text-sm font-medium text-zinc-900 dark:text-white">{{ t('modelPrice.promoTitle') }}</p>
-            <p class="mb-4 text-xs text-zinc-500">{{ t('modelPrice.promoHint') }}</p>
+            <p class="mb-4 text-xs text-zinc-500">{{ t(form.unit === 'million_tokens' ? 'tokenBilling.promoHint' : 'modelPrice.promoHint') }}</p>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField :label="t('modelPrice.promoPoints')" :error="errors.promoPointsPerUnit || undefined">
+              <UFormField :label="form.unit === 'million_tokens' ? t('tokenBilling.promoCap') : t('modelPrice.promoPoints')" :error="errors.promoPointsPerUnit || undefined">
                 <UInput v-model="form.promoPointsPerUnit" type="number" min="0" step="1" class="w-full" :placeholder="t('modelPrice.promoPointsPh')" />
               </UFormField>
               <UFormField :label="t('modelPrice.promoLabel')">
