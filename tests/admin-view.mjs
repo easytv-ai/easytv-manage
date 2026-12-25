@@ -97,7 +97,7 @@ export async function mount(t, name, respond, role = 10, props = {}) {
   }, props)
   app.component('ManageConfirmModal', modal)
   for (const tag of ['ManagePageHeader', 'ManageFilterBar', 'ManageFilterField', 'ManageSelect', 'ConsoleTablePagination',
-    'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber',
+    'ManageEditorModal', 'ManageMediaField', 'ManageSelectionBar', 'USkeleton', 'UInputNumber', 'SettingsSectionCard',
     'UButton', 'UModal', 'USlideover', 'UIcon', 'UInput', 'USwitch', 'UFormField', 'UCheckbox', 'UAlert', 'UBadge', 'UEmpty']) {
     app.component(tag, {
       inheritAttrs: false,

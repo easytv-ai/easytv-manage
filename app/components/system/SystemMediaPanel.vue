@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import mediaApi, { type AdminMediaAction } from '~/api/media'
 import settingApi from '~/api/setting'
+import SystemVideoConfig from './SystemVideoConfig.vue'
 import { diffSettingEntries, parseSettingMap, toSettingValue } from '~/utils/admin-setting'
 import { isApiSuccess } from '~/utils/admin-user'
 import {
@@ -27,6 +28,7 @@ const localePath = useLocalePath()
 const { notify } = useNotifyToast()
 
 const loading = ref(true)
+const videoConfig = ref<InstanceType<typeof SystemVideoConfig>>()
 const coverage = ref<AdminMediaAction[]>([])
 const ffmpegOn = ref<boolean | null>(null)
 const coverageMap = computed(() => coverageByAction(coverage.value))
@@ -154,6 +156,8 @@ async function persist(id: SectionId) {
     }
     notify(t('system.mediaSaveOk'))
     await refresh({ silent: true })
+    if (id === 'bin')
+      await videoConfig.value?.refreshStatus()
   }
   catch {
     notify(t('system.saveFail'), 'error')
@@ -220,6 +224,7 @@ function groupAllOn(actions: readonly string[]) {
     <span class="text-sm">{{ t('common.loading') }}</span>
   </div>
   <div v-else class="space-y-6">
+    <SystemVideoConfig ref="videoConfig" />
     <SettingsSectionCard
       :title="t('system.mediaActionsTitle')"
       :description="t('system.mediaActionsDesc')"
